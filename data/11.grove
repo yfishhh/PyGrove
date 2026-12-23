@@ -1,0 +1,163 @@
+# 日期、时间与间隔|17
+输入出发日和路线天数，预计哪天抵达？让日期对象负责处理大小月和闰年，避免把每月都当成 30 天。
+- 解析日期|datetime 模块中的 date 只表示日历日期。date.fromisoformat("2024-02-28") 可解析标准日期，非法日期会抛出 ValueError。isoformat() 可以输出标准形式。
+- timedelta 做加减|日期加 timedelta(days=n) 得到 n 天后的日期，两个日期相减得到时间差。用 .days 取整天部分，用 .total_seconds() 取包括整天在内的总秒数。
+- 时刻与格式化|datetime 同时包含日期和时刻。strftime("%Y/%m/%d %H:%M") 按格式输出，strptime 从指定格式读入。跨时区比较应使用带时区的对象，例如 datetime.now(timezone.utc)。
+! 出发日算作行程第 1 天时，第 n 天的日期是出发日加 n - 1 天。题目说「n 天后」则直接加 n 天。
+> 把出发年换成 2025，观察同样相隔两天时抵达日有何不同。|二月末的天数因年份而异，日期运算会替你处理。
+= 2024-03-01↵2
++
+from datetime import date, timedelta
+
+start = date.fromisoformat("2024-02-28")
+end = start + timedelta(days=2)
+print(end.isoformat())
+print((end - start).days)
+~
+1,3|从文本得到日期|start=2024-02-28|日期解析会同时检查年月日能否组成合法日期。
+4|向后移动两天|中间=2024-02-29；end=2024-03-01|2024 年存在二月二十九日，下一天才进入三月。
+5-6|反过来核算|间隔=2|日期相减得到 timedelta，读取 days 来确认间隔。
+?
+b|补全 date 的类方法名，直接解析 ISO 格式的日期字符串。|fromisoformat|fromisoformat 把标准日期文本转换为 date 实例。|from datetime import date↵print(date.___("2026-12-03").month)|12
+o|from datetime import timedelta↵dt = timedelta(days=1, hours=2)↵print(dt.seconds, int(dt.total_seconds()))|7200 93600|seconds 是不足一天的秒数部分，总秒数还包括整天的 86400 秒。
+m|已经有 datetime 对象 t，要整理成「年/月/日」文字，调用哪项？|t.strftime("%Y/%m/%d")|t.strptime("%Y/%m/%d")|t.days()|t.timestamp()|strftime 负责把时间对象格式化，strptime 用来解析文本。|from datetime import datetime↵t = datetime(2025, 4, 6, 9)↵print(t.strftime("%Y/%m/%d"))|2025/04/06
+* 到期日提醒|两行输入，首行是 YYYY-MM-DD 格式的合法日期，第二行是整数天数 n，可能为负。输出移动 n 天后的日期，格式保持 YYYY-MM-DD，结果在有效日期范围内。|用 date.fromisoformat 解析日期，再加 timedelta(days=n)。|检查闰年二月、跨年和向前移动一天。
+from datetime import date, timedelta
+
+day = date.fromisoformat(input())
+n = int(input())
+«print((day + timedelta(days=n)).isoformat())»
+:2024-02-28↵1|2024-02-29
+:2025-01-01↵-1|2024-12-31
+:2025-02-28↵1|2025-03-01
+:2000-03-01↵-1|2000-02-29
+:2026-12-03↵0|2026-12-03
+:2024-12-31↵32|2025-02-01
+
+# 十进制与基础统计|18
+一批账单需要按规则分摊，先算出平均数，最后一步再按约定保留两位小数。
+- Decimal 从文本构造|许多十进制小数无法由二进制浮点数精确表示。Decimal("0.1") 从十进制文字构造，能保留这个精确输入。Decimal(0.1) 会保留已有浮点近似值。
+- 明确舍入规则|quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) 将结果量化到两位小数，恰好一半时向远离零的方向取。实际计算应事先确定在哪一步舍入。
+- 平均数与中位数|statistics.mean 求算术平均数，median 取排序后居中的值，项数为偶数时取中间两项的平均数。两者都需要非空数据。极端值对均值的影响通常更明显。
+! 避免在高精度计算中把 Decimal 和 float 直接混合加减。先从输入文本统一构造 Decimal。
+> 把最大的金额改成 80.00，观察均值和中位数谁变化得更多。|保持另外两项不变，运行后比较两行输出。
+= 3.50↵2.00
++
+from decimal import Decimal, ROUND_HALF_UP
+from statistics import mean, median
+
+prices = [Decimal(x) for x in ["0.50", "2.00", "8.00"]]
+unit = Decimal("0.01")
+print(mean(prices).quantize(unit, rounding=ROUND_HALF_UP))
+print(median(prices))
+~
+1-2,4|让每项保持十进制|项数=3；合计=10.50|构造时直接传入文本，不经过二进制浮点数。
+5-6|按分显示均值|平均值=3.50|合计除以三，再把结果量化到两位小数。
+7|选中间那项|中位数=2.00|三项按大小排列后，中间一项的金额恰好是两元。
+?
+m|怎样精确地从十进制字面文本构造十分之一？|Decimal("0.1")|Decimal(0.1)|Decimal(1 / 10)|float("0.1")|字符串输入保留十进制表示，先算出 float 会把已有近似值带进来。|from decimal import Decimal↵print(Decimal("0.1") == Decimal(0.1))|False
+b|补全方法名，显式按给定规则把金额处理到两位小数。|quantize|quantize 使用模板数的指数确定保留位数，并接受指定的舍入模式。|from decimal import Decimal, ROUND_HALF_UP↵x = Decimal("2.675")↵print(x.___(Decimal("0.01"), rounding=ROUND_HALF_UP))|2.68
+o|from statistics import mean, median↵xs = [1, 2, 3, 94]↵print(mean(xs), median(xs))|25 2.5|均值是 100 除以 4，中位数是中间的 2 和 3 的平均数。
+* 精确分摊|首行是非负十进制金额，最多六位整数和四位小数。次行是 1 到 100 的人数。按总金额除以人数，使用 ROUND_HALF_UP 保留两位小数并输出。|从字符串创建 Decimal，用整数人数去除，再对结果调用 quantize。|输入 2.01 两人分应显示 1.01。整数结果也保留小数点后两位。
+from decimal import Decimal, ROUND_HALF_UP
+
+total = Decimal(input())
+count = int(input())
+«share = total / count
+print(share.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))»
+:2.01↵2|1.01
+:10↵3|3.33
+:0↵8|0.00
+:9.999↵1|10.00
+:5.00↵2|2.50
+:1.005↵1|1.01
+
+# 用正则表达式找模式|19
+在混合文字里找出格式固定的编号。先决定要找一小段还是整行校验，再把需要的部分单独提取出来。
+- 模式和原始字符串|正则表达式用 [A-Z] 表示一个大写英文字母，\d 表示十进制数字，+ 表示至少一次，{3} 指定恰好三次。用 r"..." 原始字符串避免 Python 先处理多数反斜杠转义。
+- 搜索和完整匹配|re.search 从任意位置寻找第一次匹配，re.fullmatch 要求整个字符串符合规则。成功时返回匹配对象，失败时得到 None。re.findall 收集所有不重叠匹配。
+- 分组和替换|圆括号建立捕获组，m.group(0) 取完整匹配，m.group(1) 取第一个捕获组。re.sub(模式, 替换文本, 原文) 可以统一替换所有匹配片段。
+! \d 可以匹配多种文字系统里的十进制数字。编号如果只允许半角 0 到 9，就写 [0-9]。
+> 把编号允许的数字改为两到四位，试试输入 S-12。|把 {3} 改成 {2,4}，仍然使用 fullmatch 防止尾部多余字符混入。
+< P-047
+= P 047
++
+import re
+
+code = input()
+m = re.fullmatch(r"([A-Z])-([0-9]{3})", code)
+if m:
+    print(m.group(1), m.group(2))
+else:
+    print("无效")
+~
+3-4|尝试整行匹配|code=P-047|开头是一位大写字母，中间是固定连字符，结尾是三个半角数字。
+5-6|读出两个分组|第一组=P；第二组=047|成功时读取分组，它们仍然是字符串，前导零没有丢失。
+7-8|想象失败路径|多一个字符=None|如果输入多一个字符，完整匹配失败，就会给出无效提示。
+?
+m|要恰好三个半角数字，应选哪个正则模式？|[0-9]{3}|[0-9]+|[A-Z]{3}|[0-9]3|字符类限定可用字符，花括号数字限定重复次数。|import re↵print(bool(re.fullmatch(r"[0-9]{3}", "007")))|True
+b|补一个函数名，要求整段文字都满足模式。|fullmatch|fullmatch 要求从头到尾都匹配，末尾多出的字母会导致失败。|import re↵print(re.___(r"[0-9]+", "123x") is None)|True
+o|import re↵print(re.sub(r"[0-9]+", "#", "a12b3"))|a#b#|加号让连续数字形成一次匹配，每一段只被替换成一个井号。
+* 识别设备编号|输入一行文字。合法格式为两位大写英文字母、一个连字符、四位半角数字，整行不得有其他字符。合法时原样输出四位数字，否则输出 INVALID。|用 fullmatch 覆盖整行，把数字部分放进一对括号，成功后读 group(1)。|保留前导零。小写字母、全角数字和多余后缀均无效。
+import re
+
+code = input()
+«m = re.fullmatch(r"[A-Z]{2}-([0-9]{4})", code)
+print(m.group(1) if m else "INVALID")»
+:SZ-0047|0047
+:ab-1345|INVALID
+:AB-0000|0000
+:XY-１２３４|INVALID
+:X-3456|INVALID
+:AX-12345|INVALID
+:AA-4321.|INVALID
+
+# CSV 表格的读写与清洗|21
+把带逗号的物品名、数量和单价写成表格，再用列名读回。看看标准库如何保留引号里的逗号。
+- CSV 引号规则|逗号可以出现在带引号的字段内部，字段里的双引号可写两次。csv.reader 按 CSV 规则拆行，默认读回字符串。直接按逗号 split 会破坏含逗号的字段。
+- 字典行与转换|csv.DictReader 默认把首行当列名，后续每行提供一个字典。按列名取值后再清理和转换。用 io.StringIO 可以把内存字符串当作文本流。
+- 写出表格|配合 csv.writer 的 writerow 写一行、writerows 写多行。打开 CSV 文件时传 newline=""，让 csv 模块管理换行，同时显式指定文本编码。
+! 读取到的数字字段默认仍然是字符串。忘记转换时，"3" * 2 得到的是 "33"。
+> 再写入一条名称为「茶,绿」的记录，然后展开 orders.csv 检查引号。|增加一次 writerow，或把新记录放进传给 writerows 的二维列表。
+= 饼,芝麻 6↵水 8
++
+import csv
+
+with open("orders.csv", "w", encoding="utf-8", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(["name", "qty", "price"])
+    writer.writerows([["饼,芝麻", 2, 3], ["水", 4, 2]])
+
+with open("orders.csv", encoding="utf-8", newline="") as f:
+    for row in csv.DictReader(f):
+        total = int(row["qty"]) * int(row["price"])
+        print(row["name"], total)
+~
+3-6|创建表格|列数=3；数据行=2|写入器会为带逗号的名称自动添加必要的引号。
+8-9|读第一行记录|name=饼,芝麻；qty=2|表头用来确定字段名，含逗号的名称仍是完整字段。
+10-11|转换再运算|第一笔=6；第二笔=8|数量和单价逐个转成整数，相乘后输出。
+?
+o|import csv↵row = next(csv.reader(['"West, A",3']))↵print(len(row), row[0])|2 West, A|引号保护了第一个字段内部的逗号，所以整行只有两列。
+b|补全按首行列名返回每行字典的类名。|DictReader|DictReader 默认把第一行用作键，后续行按这些名字访问。|import csv↵rows = csv.___(["name,n", "pine,8"])↵print(next(rows)["n"])|8
+m|在写 CSV 的文本文件上通常怎样设置 newline 参数？|newline=""|newline="空格"|newline="auto"|newline=1|空字符串把换行处理留给 csv 模块，能避免平台换行转换干扰表格。|import csv, io↵f = io.StringIO(newline="")↵csv.writer(f).writerow(["x", 8])↵print(f.getvalue().strip())|x,8
+* 阶段项目 · 订单清洗表|先输入整数 n（0 到 30），再输入 n 行不带表头的合法 CSV，每行恰有名称、数量、单价三列。字段内可含逗号但不跨行。数量和单价须能转为非负整数，否则整行作废。输出有效订单的总金额和作废行数，以空格分隔。|csv.reader 负责处理引号。转换两个数字时捕获 ValueError，遇到负数也计为无效。|不要因为商品名里有逗号而多拆一列，零数量依然有效。|3
+import csv
+
+lines = [input() for _ in range(int(input()))]
+total = bad = 0
+«for name, qty, price in csv.reader(lines):
+    try:
+        q, p = int(qty), int(price)
+        if q < 0 or p < 0:
+            raise ValueError
+    except ValueError:
+        bad += 1
+    else:
+        total += q * p»
+print(total, bad)
+:3↵"饼,芝麻",2,3↵茶,x,5↵水,4,2|14 1
+:0|0 0
+:2↵a,-1,5↵b,3,-1|0 2
+:3↵a,0,2↵b,4,5↵"tea,iced",3,7|41 0
+:2↵c,,6↵d,1.5,2|0 2
+:1↵"a""b",12,100|1200 0

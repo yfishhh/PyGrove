@@ -1,0 +1,46 @@
+{
+  "name": "pygrove",
+  "version": "1.0.0",
+  "description": "PyGrove · 中文 Python 离线课程、练习、代码回放与项目实战",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yfishhh/PyGrove.git"
+  },
+  "homepage": "https://github.com/yfishhh/PyGrove#readme",
+  "bugs": "https://github.com/yfishhh/PyGrove/issues",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "build:desktop": "powershell.exe -NoProfile -File tools/desktop.ps1",
+    "verify": "node tools/verify.mjs --limits && node tests/models.mjs",
+    "test": "node --test tests/engine.test.mjs && node tools/verify.mjs --limits && node tests/models.mjs",
+    "test:ui": "node tools/build.mjs && node tests/flow.mjs && node tests/catalog.mjs && node tests/runner.mjs && node tests/layout.mjs",
+    "test:all": "node tools/build.mjs && node tests/all-labs.mjs",
+    "test:native": "powershell.exe -NoProfile -File tests/native.ps1",
+    "pack:windows": "powershell.exe -NoProfile -File tools/package.ps1"
+  },
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.4",
+    "@fontsource-variable/noto-sans-sc": "5.3.2",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@lezer/highlight": "1.2.5",
+    "codemirror": "6.0.2",
+    "lucide-react": "0.561.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@codemirror/lang-python": "6.2.1",
+    "pyodide": "314.0.8"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "@resvg/resvg-js": "2.6.2",
+    "esbuild": "0.27.7",
+    "playwright-core": "1.66.1"
+  }
+}

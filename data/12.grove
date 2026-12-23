@@ -1,0 +1,162 @@
+# Counter 和 defaultdict|16
+整理巡护记录。想知道哪个站点出现最多次，也想把同一站点的所有记录放到同一个列表里。
+- Counter 统计出现次数|collections.Counter 从可迭代对象统计各元素出现次数，读不存在的键默认返回 0。调用 update 会累加计数，也可以用 subtract 扣减。
+- 按频次提取|most_common(k) 给出至多 k 个 (元素, 次数) 对，按次数从多到少排列。次数相同时，先遇到的元素在前。空计数器返回空列表。
+- defaultdict 分组|defaultdict(list) 在用方括号读取缺失键时会调用 list 并插入新值，随后就可以直接 append。使用 get 查询缺失键不会触发默认工厂。
+! Counter 的条目计数减到 0 仍可能保留这个键。判断是否实际出现过正次数，用 counts[x] > 0 更清楚。
+> 把 A、B 的出现次数改成相同，看看哪一项会排第一。|保持 B 先出现，试试 "BABA"。
+= B 3↵[1, 3, 5]
++
+from collections import Counter, defaultdict
+
+sites = "BABCB"
+counts = Counter(sites)
+visits = defaultdict(list)
+for i, site in enumerate(sites, 1):
+    visits[site].append(i)
+top, count = counts.most_common(1)[0]
+print(top, count)
+print(visits[top])
+~
+3-4|统计每站次数|B=3；A=1；C=1|Counter 逐字符计数，不需自己写初始化判断。
+5-7|保存到访次序|visits['B']=[1, 3, 5]|第一次访问 B 自动建立列表，此后继续追加编号。
+8-10|查询访问最多的站|top=B；count=3|先解包最频繁的一项，再用它的站名查原始位置。
+?
+o|from collections import Counter↵c = Counter("aba")↵c.update("ac")↵print(c["a"], c["z"])|3 0|a 原来两次又增加一次，缺失的 z 查询时返回零。
+m|Counter("baab").most_common(1) 会保留哪个字符？|b|a|两个都会保留|不确定，每次都变|a 和 b 都出现两次，先遇到的 b 在同频排序中靠前。|from collections import Counter↵print(Counter("baab").most_common(1))|[('b', 2)]
+b|填入一个内置工厂，让每个新键都有独立空列表。|list|工厂收到缺失键访问后创建列表，方便随后直接追加。|from collections import defaultdict↵d = defaultdict(___)↵d["x"].append(3)↵print(d["x"])|[3]
+* 最受欢迎的站点|输入一行空白分隔的英文站名，至少一个。输出出现次数最多的站名和次数，以空格分隔。如有并列，选择在输入中最早出现的站名。|直接对单词列表构造 Counter，取 most_common(1) 的第一个二元组。|按第一次出现打破平局，不按字母大小。
+from collections import Counter
+
+names = input().split()
+«name, n = Counter(names).most_common(1)[0]
+print(name, n)»
+:lake hill lake|lake 2
+:zoe ann ann zoe|zoe 2
+:a b c|a 1
+:Solo|Solo 1
+:A a a B B|a 2
+
+# 栈、队列与 deque|17
+在等候区处理按顺序到达的旅客，同时给紧急人员预留从队首加入的方式。
+- 后进先出的栈|栈只在同一端放入和取出元素。列表的 append 和 pop 可以高效实现栈，适合撤销操作与括号匹配。弹出前先确认非空。
+- 先进先出的队列|普通排队时从右侧 append，从左侧 popleft。collections.deque 支持两端高效增删，避免长列表在 pop(0) 时移动大量元素。
+- 双端和容量限制|appendleft 可以插到左端，pop 从右端取。deque(maxlen=k) 满了以后再向一端追加，会自动丢掉另一端最远的项，适合保留最近记录。
+! popleft 和 pop 对空队列都会抛出 IndexError。检查队列本身的真假可以防止误取。
+> 把紧急人员改为普通排队，看看第一位叫到谁。|把 appendleft 改为 append，其他行保留。
+= 医护↵甲 乙 丙
++
+from collections import deque
+
+line = deque(["甲", "乙"])
+line.append("丙")
+line.appendleft("医护")
+print(line.popleft())
+print(*line)
+~
+3-4|普通排队|从左到右=甲 乙 丙|后来的人排在最右端，原有次序保持不变。
+5|插入紧急人员|队首=医护；长度=4|appendleft 让新元素出现在最左侧。
+6-7|叫到一人|离队=医护；剩余=甲 乙 丙|popleft 取出并删除队首，队伍恢复到三人。
+?
+m|用普通列表实现撤销栈，新操作用 append 记录。恢复最近一步要调用什么？|pop()|pop(0)|clear()|reverse()|后进先出要求移除最后一次追加的记录，并把它返回。|s = ["写字", "上色"]↵print(s.pop())|上色
+b|在 deque 右端排队，填一个方法名让最早加入的人出队。|popleft|先进先出的队列从与加入相反的左端取值。|from collections import deque↵q = deque([8, 3])↵print(q.___())|8
+o|from collections import deque↵q = deque([1, 2], maxlen=3)↵q.append(3)↵q.append(4)↵print(list(q))|[2, 3, 4]|第四个元素从右边加入，容量只有三项，最左边的 1 被自动移除。
+* 括号配对检查|输入一行只包含小括号和方括号的字符，允许空串。各类括号完整配对且嵌套顺序正确时输出 YES，否则输出 NO。|左括号压栈。遇到右括号时，栈顶必须是与之配对的左括号。处理结束后栈也要为空。|不要只统计数量。交错的 ([)] 无法正确配对。|3
+pairs = {")": "(", "]": "["}
+stack = []
+ok = True
+«for ch in input():
+    if ch in "([":
+        stack.append(ch)
+    elif not stack or stack.pop() != pairs[ch]:
+        ok = False
+        break»
+print("YES" if ok and not stack else "NO")
+:([])|YES
+:([)]|NO
+:()[]|YES
+:((|NO
+:]|NO
+:↵|YES
+:[([])]|YES
+
+# 二分定位与有序插入|18
+同一分数可能出现许多次。分别找到最左和最右的插入位置，两个位置相减就得到该分数的人数。
+- 在有序区间对半查找|二分每次比较中间项，把仍然可能满足目标的范围缩小约一半。列表要先按相同规则排好序，查找步骤通常为 O(log n)。
+- 左右插入点|bisect_left(a, x) 找到第一个大于等于 x 的位置，bisect_right 找到第一个大于 x 的位置。都找不到时返回 len(a)，所以别直接拿结果访问下标。
+- insort 保持有序|insort(a, x) 找到合适位置后直接插入，默认放在已有相等项右侧。定位只需对数级比较，但在列表中间插入还可能移动很多元素，总体为 O(n)。
+! 有插入点不代表找到了相等的元素。用 i < len(a) and a[i] == x，或比较两个插入点是否不同。
+> 把目标改成 6 和 20，观察两个插入点是否相同。|列表里没有目标时，两个插入点会重合，返回值也可能等于长度。
+= 1 4↵3
++
+from bisect import bisect_left, bisect_right
+
+scores = [2, 5, 5, 5, 8, 9]
+x = 5
+left = bisect_left(scores, x)
+right = bisect_right(scores, x)
+print(left, right)
+print(right - left)
+~
+3-5|定位左边界|left=1|下标 1 之前的元素都严格小于 5。
+6|定位右边界|right=4|下标 4 是第一个大于 5 的位置，它本身不属于匹配区间。
+7-8|计算数量|区间=[1, 4)；数量=3|位置 1、2、3 三个元素都等于目标。
+?
+m|对普通整数列表直接用 bisect_left 进行升序查找，需要什么前提？|列表已经按升序排列|列表没有重复元素|列表长度为偶数|列表只含正整数|二分依赖有序性，重复项和负数都可以存在。|from bisect import bisect_left↵print(bisect_left([-3, -3, 4], 0))|2
+o|from bisect import bisect_left, bisect_right↵a = [1, 3, 3, 7]↵print(bisect_left(a, 3), bisect_right(a, 3))|1 3|两个相等项占据下标 1 和 2，最后一个相等项之后的位置是 3。
+b|填入 bisect 模块的默认有序插入函数名，以 in 开头且不带后缀。|insort|insort 负责找位置并直接修改原列表，默认插到相等元素右边。|from bisect import ___ as add↵xs = [1, 6]↵add(xs, 3)↵print(xs)|[1, 3, 6]
+* 区间人数|首行输入一组已按非降序排列的整数，可重复或为空。次行输入两个整数 lo 和 hi，保证 lo <= hi。用二分计算闭区间 [lo, hi] 内有多少项并输出。|左边取第一个不小于 lo 的位置，右边取第一个大于 hi 的位置，再相减。|两端相等且目标重复出现时，需要把所有副本都算进去。
+from bisect import bisect_left, bisect_right
+
+a = list(map(int, input().split()))
+lo, hi = map(int, input().split())
+«print(bisect_right(a, hi) - bisect_left(a, lo))»
+:1 3 3 5 8↵3 5|3
+:1 2 4↵7 10|0
+:↵0 8|0
+:-1 0 0 0 4↵0 0|3
+:-4 -2 0 3↵-10 10|4
+:7↵1 7|1
+
+# 前缀和与滑动窗口|20
+每隔一天都想知道最近三天的总数。相邻两个范围大部分重合，先想想哪些数据可以留下继续用。
+- 前缀和的定义|在开头放入 0，prefix[i] 保存前 i 项的和。每读一项 x，追加 prefix[-1] + x。预先扫描一次，就能反复回答不同区间的求和问题。
+- 区间相减|左闭右开区间 [l, r) 的和等于 prefix[r] - prefix[l]。前 r 项中减掉前 l 项，剩下的正好是下标 l 到 r - 1 的元素。
+- 固定长度的滑动窗口|先求第一个长度为 k 的窗口总和，再把窗口向右移。每次加上新进来的值，减去刚离开的值，每移动一格只更新一次，整体 O(n)。
+! 如果所有候选和都是负数，把最大值初始设为 0 会得到不存在的结果。先记录第一个实际窗口的和。
+> 把窗口宽度从 3 改成 2，依次核对相邻两项的和。|先手算第一组，再跟着新进入和被移出的元素往后走。
+= 8↵10↵7
++
+a = [2, 5, 1, 4, 2]
+k = 3
+window = sum(a[:k])
+print(window)
+for i in range(k, len(a)):
+    window += a[i] - a[i - k]
+    print(window)
+~
+1-4|首个窗口|范围=[0, 3)；window=8|先计算 2、5、1 的总和，作为后续的起点。
+5-7|向右一格|进入=4；离开=2；window=10|留下中间两项，只更新移入和移出的数。
+5-7|继续右移|进入=2；离开=5；window=7|最后一组为 1、4、2，序列至此耗尽。
+?
+b|前缀和列表的起点表示 0 项的和，应填哪个整数？|0|空前缀总和为零，这样包含首项的区间也能用同一公式。|p = [___]↵for x in [1, 3, 5]:↵    p.append(p[-1] + x)↵print(p)|[0, 1, 4, 9]
+o|p = [0, 2, 6, 12, 20]↵print(p[4] - p[1])|18|前四项的和减去第一项的和，得到下标 1 到 3 的总和。
+m|长度为 k 的窗口向右移动，新加入 a[i]，应该移出哪一项？|a[i - k]|a[i - 1]|a[k]|a[i + k]|进入与离开元素的下标恰好间隔 k，窗口内的其余位置都保留。|a = [7, 2, 3, 9]↵i, k = 3, 3↵print(a[i - k])|7
+* 阶段项目 · 最佳连续时段|第一行输入 1 到 2000 个整数，可为负数。第二行输入窗口长度 k，保证 1 <= k <= 数字个数。输出所有连续 k 项中最大的和，以及第一次取得该最大和的起始位置（从 1 开始），中间空格分隔。|先用第一个窗口初始化最大和，之后每次加入新元素并移走旧元素。严格变大时才更新位置。|检查全负数、相同最大和、k 等于序列长度、k 等于 1。|3
+a = list(map(int, input().split()))
+k = int(input())
+«current = best = sum(a[:k])
+start = 1
+for i in range(k, len(a)):
+    current += a[i] - a[i - k]
+    if current > best:
+        best = current
+        start = i - k + 2
+print(best, start)»
+:2 5 1 4 2↵3|10 2
+:-6 -2 -3 -4↵2|-5 2
+:4 1 4 1↵2|5 1
+:-8↵1|-8 1
+:1 2 3↵3|6 1
+:2 9 1 9↵1|9 2
+:0 0 1 3 8↵2|11 4

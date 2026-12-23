@@ -1,0 +1,235 @@
+# SQLite 建表与写入|19
+让 Python 打开一个小型关系数据库，把图书编号和库存存成一行行记录。练习使用内存数据库，运行结束不留旧数据。
+- 连接和表结构|sqlite3.connect(":memory:") 建立当前连接专用的内存数据库。CREATE TABLE 创建表，列名和类型描述字段。PRIMARY KEY 唯一标识一行，NOT NULL 禁止空值。
+- 使用参数占位符|execute 的 SQL 可以用 ? 标记要填入的数据，再把实际值作为第二个参数传入。单个参数也需要组成序列，例如 (name,)。表名、列名等结构不能用数据占位符替代。
+- 批量写入与提交|executemany 将同一条带占位符的语句应用到多组参数上。commit 确认当前事务的改动，close 释放连接。内存数据库即使提交过，关闭最后一个连接后数据也会消失。
+! 不要把用户提供的文字直接拼进 SQL。参数绑定能正确处理名字里的单引号。提交、回滚和关闭连接是三个不同动作。
+> 增加一条编号 C 的记录，观察总行数怎样变化。|在 rows 列表中再加一个二元组，编号不能与主键重复。
+= 2
++
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE books(code TEXT PRIMARY KEY, qty INTEGER NOT NULL)")
+rows = [("A", 3), ("B", 2)]
+db.executemany("INSERT INTO books VALUES (?, ?)", rows)
+db.commit()
+print(db.execute("SELECT COUNT(*) FROM books").fetchone()[0])
+db.close()
+~
+3-4|创建空表|表名=books；列数=2|code 唯一标识图书，qty 存储数量。
+5-7|批量插入|行数=2；占位符=2|每个二元组为一次插入提供两个值，提交这次写入。
+8|查询并取值|fetchone()=(2,)|查询返回一行一个字段，用下标 0 取得行数。
+9|释放连接|状态=关闭|释放当前内存数据库，下一次运行重新创建。
+?
+m|不打算创建磁盘文件，想单独创建一次性的 SQLite 内存库，应传哪个名称？|":memory:"|"sqlite.db"|"temp.csv"|"memory.db"|特殊名称 :memory: 会建立仅属于本次连接的内存数据库。|import sqlite3↵db = sqlite3.connect(":memory:")↵print(db.execute("SELECT 1").fetchone()[0])↵db.close()|1
+b|用 sqlite3 的问号风格补一个数据占位符。|?|参数在 SQL 之外绑定，单项参数元组的逗号也不能遗漏。|import sqlite3↵db = sqlite3.connect(":memory:")↵print(db.execute("SELECT ___", ("O'Neil",)).fetchone()[0])↵db.close()|O'Neil
+o|import sqlite3↵db = sqlite3.connect(":memory:")↵db.execute("CREATE TABLE t(x)")↵db.executemany("INSERT INTO t VALUES (?)", [(2,), (2,), (3,)])↵print(db.execute("SELECT COUNT(*) FROM t").fetchone()[0])↵db.close()|3|每一组参数插入一行。没有唯一约束时，两个相同的数字也保存为两行。
+* 精确姓名查询|首行输入 n（0 到 30），随后 n 行每行一个姓名，最后一行是目标姓名。完全匹配时计数，区分大小写并保留空格。用参数化 SQL 查询，输出匹配行数。|模板已建立记录表。用 SELECT COUNT(*) FROM people WHERE name = ?，把目标放进单元素元组传入。|目标可能包含空格、单引号或百分号，它们都应按普通字符比较。|2
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE people(name TEXT)")
+rows = [(input(),) for _ in range(int(input()))]
+db.executemany("INSERT INTO people VALUES (?)", rows)
+target = input()
+«row = db.execute("SELECT COUNT(*) FROM people WHERE name = ?", (target,)).fetchone()
+print(row[0])»
+db.close()
+:3↵An↵Bo↵An↵An|2
+:0↵N|0
+:3↵O'Neil↵Neil↵O'Neil↵O'Neil|2
+:2↵Lee↵lee↵lee|1
+:2↵A B↵A↵A B|1
+:2↵%↵AB↵%|1
+
+# 查询、分组和排序|20
+多笔入库记录需要按类别汇总。先选择符合要求的行，再对类别分组，最后按汇总值排列。
+- 筛选与读取结果|SELECT 决定取哪些列，FROM 指明数据表，WHERE 筛选参与计算的行。execute 返回游标，可直接遍历。fetchone 取一行，无剩余行时返回 None。
+- 分组和聚合|GROUP BY 把相同字段值的记录归为一组。COUNT(*) 统计行数，SUM 求和，AVG 求均值。WHERE 在分组前过滤行，HAVING 在分组后筛选聚合结果。
+- 明确结果次序|ORDER BY 指定排序依据，ASC 升序、DESC 降序。多个关键字用逗号分隔，可以各自指定方向。LIMIT 限制返回行数，没有排序规则时不应依赖结果先后。
+! 没有记录时，COUNT(*) 通常为 0，而没有分组的 SUM 对空集返回 NULL，在 Python 中是 None。可用 COALESCE(SUM(qty), 0) 给出默认结果。
+> 调高最低库存，让只剩一组符合条件。|把最后的参数从 4 改为 5，查看 HAVING 过滤的分组。
+= B 5↵A 4
++
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE stock(kind TEXT, qty INTEGER)")
+rows = [("A", 1), ("B", 5), ("A", 3), ("C", 2)]
+db.executemany("INSERT INTO stock VALUES (?, ?)", rows)
+sql = """SELECT kind, SUM(qty) AS total FROM stock
+         GROUP BY kind HAVING SUM(qty) >= ?
+         ORDER BY total DESC, kind ASC"""
+for name, total in db.execute(sql, (4,)):
+    print(name, total)
+db.close()
+~
+3-6|存入四笔记录|A=1 和 3；B=5；C=2|A 有两条记录，需要聚合后才知道真实数量。
+7-8,10|分组后筛选|阈值=4；保留=A 和 B|A 总计 4，B 总计 5，只有 C 未达到要求。
+9-11|按总数降序|顺序=B A|每行包含名称和数量，解包后分别输出。
+12|结束查询|连接=关闭|数据已经消费完，释放数据库连接。
+?
+o|import sqlite3↵db = sqlite3.connect(":memory:")↵row = db.execute("SELECT 8 WHERE 2 > 3").fetchone()↵print(row)↵db.close()|None|WHERE 的判断为假，没有任何结果行，fetchone 因此返回 None。
+b|填入分组后按聚合结果过滤的 SQL 关键字，使用全大写。|HAVING|HAVING 针对已经形成的组，可以直接使用聚合函数。|import sqlite3↵db = sqlite3.connect(":memory:")↵sql = "SELECT COUNT(*) FROM (SELECT 1 UNION ALL SELECT 2) ___ COUNT(*) > 1"↵print(db.execute(sql).fetchone()[0])↵db.close()|2
+m|需要优先按数量降序，再按名称升序，哪条排序子句正确？|ORDER BY qty DESC, name ASC|ORDER BY qty ASC, name DESC|ORDER BY name, qty DESC|GROUP BY qty, name|先写主要比较列，两个方向各自作用在对应列上。|import sqlite3↵db = sqlite3.connect(":memory:")↵sql = "SELECT 'B' AS name, 3 AS qty UNION ALL SELECT 'A', 3 ORDER BY qty DESC, name ASC"↵print(db.execute(sql).fetchall())↵db.close()|[('A', 3), ('B', 3)]
+* 热门分类榜|首行输入记录数 n（0 到 40）与非负整数门槛。随后 n 行各有一个小写英文分类和一笔非负整数销量。按分类汇总，保留总销量达到门槛的分类，按总销量降序、同量时分类升序输出，每行分类和总销量以空格分隔。无结果输出 NONE。|GROUP BY 配合 SUM 聚合，用 HAVING 筛选，ORDER BY 给出两级排序，最后 fetchall 便于判空。|同一类的几笔小销量合起来可能达标，不应提前按单笔过滤。
+import sqlite3
+
+n, minimum = map(int, input().split())
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sales(kind TEXT, qty INTEGER)")
+for _ in range(n):
+    kind, qty = input().split()
+    db.execute("INSERT INTO sales VALUES (?, ?)", (kind, int(qty)))
+«sql = """SELECT kind, SUM(qty) AS total FROM sales
+         GROUP BY kind HAVING SUM(qty) >= ?
+         ORDER BY total DESC, kind ASC"""
+rows = db.execute(sql, (minimum,)).fetchall()
+if not rows:
+    print("NONE")
+for row in rows:
+    print(*row)»
+db.close()
+:4 5↵tea 3↵milk 8↵tea 2↵jam 1|milk 8↵tea 5
+:1 10↵water 2|NONE
+:0 0|NONE
+:3 2↵c 2↵a 2↵b 2|a 2↵b 2↵c 2
+:2 0↵a 0↵a 0|a 0
+:3 9↵red 9↵blue 9↵red 1|red 10↵blue 9
+
+# 表与表之间的关系|20
+图书信息和借阅记录分别维护。通过书号把两张表连接，就能找出每本书被借了多少次，包括从未被借过的书。
+- 主键与外键|主键标识当前表中的记录，外键声明字段与另一张表的关联。在 SQLite 中需要为当前连接显式启用 PRAGMA foreign_keys = ON，并在事务开始前设置。
+- JOIN 和连接条件|JOIN ... ON 按指定条件匹配两边的行。一个主记录匹配多条明细时会得到多行。表别名如 b、l 可以简化字段引用，避免两个同名列混淆。
+- LEFT JOIN 保留左侧|LEFT JOIN 保留左表的全部行，右表未匹配的位置由 NULL 填充。COUNT(右表非空列) 只统计实际匹配记录，COUNT(*) 会把补出的行也算进去。
+! 对右表字段的筛选如果写进 WHERE，可能删掉没有任何匹配的左表行。需要保留这些行时，可把匹配限制写在 ON 里。
+> 把 COUNT(l.book_id) 换成 COUNT(*)，看看没有借阅记录的 B 会显示多少。|注意 LEFT JOIN 为 B 留下了一行，只有右表字段为空。
+= A 2↵B 0
++
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys = ON")
+db.execute("CREATE TABLE book(id TEXT PRIMARY KEY)")
+db.execute("CREATE TABLE loan(book_id TEXT REFERENCES book(id))")
+db.executemany("INSERT INTO book VALUES (?)", [("A",), ("B",)])
+db.executemany("INSERT INTO loan VALUES (?)", [("A",), ("A",)])
+sql = """SELECT b.id, COUNT(l.book_id)
+         FROM book b LEFT JOIN loan l ON b.id = l.book_id
+         GROUP BY b.id ORDER BY b.id"""
+for row in db.execute(sql):
+    print(*row)
+db.close()
+~
+3-6|建立关联|父表=book；明细表=loan|外键要求借阅指向存在的书号，连接先打开约束检查。
+7-8|写入两类记录|书号=A B；借阅=A A|A 对应两笔借阅，B 没有记录。
+9-11|连接并分组|A 匹配=2；B 匹配=0|左连接保留 B，计数时只看非空的明细字段。
+12-14|按书号输出|顺序=A B|查询结果每本书一行，结束后关闭连接。
+?
+m|在 SQLite 的当前连接上启用外键检查，应在事务开始前执行哪项？|PRAGMA foreign_keys = ON|SELECT foreign_keys|CREATE TABLE foreign_keys(x)|ORDER BY foreign_keys|外键约束需要在当前连接开启，可以用 PRAGMA 再读取确认。|import sqlite3↵db = sqlite3.connect(":memory:")↵db.execute("PRAGMA foreign_keys = ON")↵print(db.execute("PRAGMA foreign_keys").fetchone()[0])↵db.close()|1
+b|填入一个大写 SQL 关键字，引出两张表的匹配条件。|ON|ON 明确指定两边哪一列需要相等才产生匹配。|import sqlite3↵db = sqlite3.connect(":memory:")↵q = "SELECT a.x FROM (SELECT 2 x) a JOIN (SELECT 2 y) b ___ a.x=b.y"↵print(db.execute(q).fetchone()[0])↵db.close()|2
+o|import sqlite3↵db = sqlite3.connect(":memory:")↵q = "SELECT COUNT(*), COUNT(b.y) FROM (SELECT 1 x) a LEFT JOIN (SELECT 2 y) b ON a.x=b.y"↵print(*db.execute(q).fetchone())↵db.close()|1 0|左表保留一行，右侧没有匹配，COUNT(*) 为 1，统计非空 y 的结果为 0。
+* 从未借出的图书|第一行输入书号总数 n（1 到 50），书号为 1 到 n。第二行输入若干曾借出的书号，允许重复或为空。模板建好两张表，按数值升序输出从未借出的书号，用空格分隔。若没有则输出 NONE。|用 LEFT JOIN 把书表和借阅表连接，筛选右侧的 book_id IS NULL，最后 ORDER BY b.id。|不能用 = NULL 判断空值。编号 10 应该排在 9 后。
+import sqlite3
+
+n = int(input())
+ids = list(map(int, input().split()))
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE book(id INTEGER PRIMARY KEY)")
+db.execute("CREATE TABLE loan(book_id INTEGER)")
+db.executemany("INSERT INTO book VALUES (?)", [(x,) for x in range(1, n + 1)])
+db.executemany("INSERT INTO loan VALUES (?)", [(x,) for x in ids])
+«sql = """SELECT b.id FROM book b LEFT JOIN loan l ON b.id = l.book_id
+         WHERE l.book_id IS NULL ORDER BY b.id"""
+answer = [str(r[0]) for r in db.execute(sql)]
+print(" ".join(answer) or "NONE")»
+db.close()
+:5↵1 3 3|2 4 5
+:2↵2 1|NONE
+:3↵↵|1 2 3
+:1↵1 1 1|NONE
+:10↵1 2 3 4 5 6 7 8|9 10
+
+# 综合实战 · 借阅台账|26
+借出一本书时，库存减一和新增借阅记录必须一起成功。把约束、条件更新、异常处理和查询组织成一个可验证的程序。
+- 把相关操作放进事务|事务把一组修改当成整体。在这里使用 sqlite3 默认事务配置，with db 块内执行写操作，正常退出时提交，异常传出时回滚。连接上下文不会自动关闭连接，还要调用 close。
+- 有条件地修改记录|UPDATE 可以在 WHERE 中同时检查书号和可用库存。用游标 rowcount 判断实际改动几行。没有可用记录时及时返回或抛出异常，避免在无库存时新增借阅。
+- 用约束保障一致性|PRIMARY KEY 或 UNIQUE 可以阻止重复借阅编号。捕获 sqlite3.IntegrityError 时要让异常先离开 with db，确保先前的库存扣减一起回滚。最终核对剩余库存与成功记录是否相符。
+! 如果在 with db 内部吞掉异常，代码块可能被视作正常结束，于是之前的扣减仍会提交。应在事务外捕获要处理的异常。
+> 把第二个借阅号换成新的编号，比较回滚次数、当前库存和明细行数。|当两个编号互不重复且库存足够，两笔扣减都会成功提交。
+= 拒绝重复↵1 1
++
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE book(qty INTEGER)")
+db.execute("CREATE TABLE loan(code TEXT PRIMARY KEY)")
+with db:
+    db.execute("INSERT INTO book VALUES (2)")
+
+for code in ("A", "A"):
+    try:
+        with db:
+            cur = db.execute("UPDATE book SET qty=qty-1 WHERE qty>0")
+            if cur.rowcount == 1:
+                db.execute("INSERT INTO loan VALUES (?)", (code,))
+    except sqlite3.IntegrityError:
+        print("拒绝重复")
+
+stock = db.execute("SELECT qty FROM book").fetchone()[0]
+count = db.execute("SELECT COUNT(*) FROM loan").fetchone()[0]
+print(stock, count)
+db.close()
+~
+3-7|建立初始状态|库存=2；借阅=0|初始库存单独提交，后面每次尝试都有明确的起点。
+9-14|第一笔登记|code=A；库存=1；借阅=1|成功扣减并新增记录，正常离开 with 提交两项变化。
+11-16|第二次同号|临时库存=0；异常=IntegrityError|先扣减，再插入同一主键，唯一约束让插入失败。
+15-16,18-21|回滚后核对|实际库存=1；借阅=1|异常离开事务块时扣减被撤销，外层捕获后程序继续查询。
+?
+b|填入关键字，用 sqlite3 连接的上下文管理器包住一次写入。|with|写入正常完成时连接上下文会提交当前事务，随后仍可以查询。|import sqlite3↵db = sqlite3.connect(":memory:")↵db.execute("CREATE TABLE log(x)")↵___ db:↵    db.execute("INSERT INTO log VALUES (5)")↵print(db.in_transaction)↵db.close()|False
+o|import sqlite3↵db = sqlite3.connect(":memory:")↵db.execute("CREATE TABLE items(n)")↵db.execute("INSERT INTO items VALUES (0)")↵cur = db.execute("UPDATE items SET n=n-1 WHERE n>0")↵print(cur.rowcount)↵db.close()|0|现有值为零，不满足更新条件，所以没有任何行发生变动。
+m|一次借书先扣库存再插入明细。重复编号引起异常，希望库存也回滚，应该怎么做？|让异常传出 with db，再在外层捕获|先 commit 扣减再插入|在 with db 中捕获后直接 pass|去掉明细的唯一约束|异常到达连接上下文时触发回滚，外层再处理错误，已提交的旧数据保持不变。|import sqlite3↵db = sqlite3.connect(":memory:")↵db.execute("CREATE TABLE t(id INTEGER PRIMARY KEY)")↵try:↵    with db:↵        db.execute("INSERT INTO t VALUES (1)")↵        db.execute("INSERT INTO t VALUES (1)")↵except sqlite3.IntegrityError:↵    print(db.execute("SELECT COUNT(*) FROM t").fetchone()[0])↵db.close()|0
+* 毕业项目 · 图书借还台账|首行输入总库存和操作数 n，均为 0 到 50 的整数。接下来 n 行各含 borrow 或 return 以及一个无空格的读者名。借书需有库存且此人尚未借书，还书需此人已借。逐笔输出 OK 或 DENIED。失败不得改变任何数据。最后一行输出剩余库存和当前借出数，以空格分隔。|借书时在同一事务内先有条件地减库存，再插入主键为姓名的记录，外层捕获主键冲突。还书时先按姓名删除，确实删掉一行再增加库存。|重复借、借空、未借先还、归还后再借都要测试。最终两个数字相加应等于初始库存。|3
+import sqlite3
+
+def apply(db, action, name):
+    «try:
+        with db:
+            if action == "borrow":
+                cur = db.execute("UPDATE book SET qty=qty-1 WHERE qty>0")
+                if cur.rowcount == 0:
+                    return False
+                db.execute("INSERT INTO loan VALUES (?)", (name,))
+            else:
+                cur = db.execute("DELETE FROM loan WHERE name=?", (name,))
+                if cur.rowcount == 0:
+                    return False
+                db.execute("UPDATE book SET qty=qty+1")
+        return True
+    except sqlite3.IntegrityError:
+        return False»
+
+stock, n = map(int, input().split())
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE book(qty INTEGER NOT NULL CHECK(qty>=0))")
+db.execute("CREATE TABLE loan(name TEXT PRIMARY KEY)")
+with db:
+    db.execute("INSERT INTO book VALUES (?)", (stock,))
+
+for _ in range(n):
+    action, name = input().split()
+    print("OK" if apply(db, action, name) else "DENIED")
+
+«left = db.execute("SELECT qty FROM book").fetchone()[0]
+out = db.execute("SELECT COUNT(*) FROM loan").fetchone()[0]
+print(left, out)»
+db.close()
+:2 4↵borrow Li↵borrow Li↵borrow An↵return Li|OK↵DENIED↵OK↵OK↵1 1
+:1 3↵return A↵borrow B↵borrow C|DENIED↵OK↵DENIED↵0 1
+:0 2↵borrow Z↵return Z|DENIED↵DENIED↵0 0
+:4 0|4 0
+:1 5↵borrow A↵return A↵return A↵borrow A↵borrow B|OK↵OK↵DENIED↵OK↵DENIED↵0 1
+:3 4↵borrow O'Neil↵borrow O'Neil↵return O'Neil↵return X|OK↵DENIED↵OK↵DENIED↵3 0
+:2 6↵borrow A↵borrow B↵return C↵return A↵borrow C↵return B|OK↵OK↵DENIED↵OK↵OK↵OK↵1 1
+:5 4↵borrow 甲↵borrow 乙↵borrow 甲↵return 乙|OK↵OK↵DENIED↵OK↵4 1

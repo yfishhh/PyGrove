@@ -1,0 +1,191 @@
+# 可迭代对象与迭代器|16
+一次只从任务清单中领取一项，剩下的交给下一段逻辑。分清清单本身和负责记录当前位置的游标。
+- iter 取得迭代器|能提供迭代器的对象叫可迭代对象。iter(列表) 建立一个新的迭代器，记录遍历进度。列表可以多次建立独立的迭代器。
+- next 消费一项|next(it) 取得一项并前进。耗尽时抛出 StopIteration。给 next(it, 默认值) 传第二个参数就能在耗尽时返回默认值。
+- 迭代协议|迭代器的 __iter__ 通常返回自己，__next__ 给出下一项或抛出 StopIteration。for 会调用这些协议，自动处理正常耗尽。
+! 对已经用过的迭代器再调用 iter，不会让它回到开头。需要重读时从原列表再创建一个迭代器。
+> 把最后一行改成 print(next(it))，看看去掉默认值会发生什么。|循环结束时检查还有没有元素可以领取。
+= 取水↵生火↵做饭↵清单已空
++
+tasks = ["取水", "生火", "做饭"]
+it = iter(tasks)
+print(next(it))
+for job in it:
+    print(job)
+print(next(it, "清单已空"))
+~
+1-2|建立游标|总数=3；已消费=0|原列表保存三项，迭代器还停在开头。
+3|领取一项|已消费=1；剩余=2|next 返回取水，游标现在指向后续内容。
+4-5|继续遍历|job=生火 → 做饭|for 使用同一个迭代器，已经领走的内容不会出现。
+6|耗尽后读取|默认值=清单已空|传入默认值，避免正常耗尽变成异常。
+?
+b|使用一个内置函数，从列表建立记录位置的迭代器。|iter|iter 从列表取得新的迭代器，交给 next 可以逐项使用。|it = ___([4, 7])↵print(next(it))|4
+o|it = iter("a")↵print(next(it, "?"), next(it, "?"))|a ?|两个调用按顺序执行，第二次已经耗尽，所以返回问号。
+m|自定义迭代器用什么信号通知 for 已经遍历完？|抛出 StopIteration|返回 None|返回 False|抛出 IndexError 作为 __next__ 的结果|__next__ 以 StopIteration 表示迭代结束，None 也可以是正常元素。|it = iter(())↵try:↵    next(it)↵except StopIteration:↵    print("结束")|结束
+* 读取前两项|输入一行以空白分隔的单词，可能没有单词。用迭代器依次取出前两个词，不足的每一项用 - 代替。输出两项，中间一个空格。|对同一个迭代器连续两次使用带默认值的 next。|有三个以上单词时只消费前两个。
+it = iter(input().split())
+«first = next(it, "-")
+second = next(it, "-")
+print(first, second)»
+:map lake hill|map lake
+:stone|stone -
+:↵|- -
+:9 8|9 8
+:AA BB CC DD|AA BB
+
+# 生成器与惰性求值|17
+只需要前几个结果时，先生成整份清单会浪费工作。用 yield 暂停函数，等调用者需要下一项时再继续。
+- yield 暂停与恢复|包含 yield 的普通函数是生成器函数。调用它先得到生成器对象，第一次请求元素才运行函数体。yield 交出一项并保留局部状态，下一次从暂停处继续。
+- 生成器表达式|把推导式的方括号换成圆括号，如 (x*x for x in nums)，可以按需计算各项。sum 等函数能直接消费它，省去构造结果列表。map(int, tokens) 也会按需把每一项交给 int 转换，filter(fn, items) 会按需筛选让 fn 返回真值的项。
+- yield from 委托|在生成器中用 yield from iterable 依次交出另一个可迭代对象的各项，之后继续当前函数。适合衔接多个来源或展开一层嵌套。
+! 消费生成器会改变剩余内容。调试时先 print(list(g)) 也会用完整个生成器，后续循环将看不到数据。
+> 在输出列表前多调用一次 next(g)，预测最终剩余内容。|第一次拿到标题，第二次才拿到第一个平方数。
+= 开始↵[1, 4, 9]
++
+def report(n):
+    yield "开始"
+    yield from (i * i for i in range(1, n + 1))
+
+g = report(3)
+print(next(g))
+print(list(g))
+~
+1,5|创建生成器|n=3；已交出=0|取得生成器对象，函数体还没有开始执行。
+6,2|第一次请求|当前结果=开始|函数运行到 yield 后暂停，调用者先打印标题。
+7,3|取完剩余项|剩余平方数=1, 4, 9|list 继续消费生成器，yield from 将每个平方数依次交给它。
+?
+o|def one():↵    print("内")↵    yield 3↵g = one()↵print("外")↵print(next(g))|外↵内↵3|创建生成器时不运行函数体，直到 next 才先打印内再交出 3。
+m|下面哪一项创建的是按需计算平方数的生成器？|(x*x for x in range(3))|[x*x for x in range(3)]|{x*x for x in range(3)}|list(range(3))|圆括号形式按需产出，方括号和集合推导式会先构造容器。|g = (x*x for x in range(3))↵print(next(g), next(g))|0 1
+b|在 yield 后填一个关键字，逐项交出字符串中的字符。|from|yield from 将字符串的每一个元素分别交给调用者。|def letters():↵    yield ___ "hi"↵print(list(letters()))|['h', 'i']
+* 逐个提供偶数|第一行有若干空白分隔的整数，允许为空。第二行输入 k（0 到 20）。补全生成器，按原顺序产生偶数。模板会取前 k 项并输出其和。|在 for 中用 if x % 2 == 0 过滤，再用 yield 交出一个数。模板里的 islice 会按需取最多 k 项。|负偶数和零都算偶数。有效元素不足时只累加已有的。
+from itertools import islice
+
+def evens(numbers):
+    «for x in numbers:
+        if x % 2 == 0:
+            yield x»
+
+nums = (int(x) for x in input().split())
+k = int(input())
+print(sum(islice(evens(nums), k)))
+:1 2 5 4 6↵2|6
+:1 3 9↵4|0
+:-4 0 2 8↵2|-4
+:10 12↵0|0
+:↵2|0
+:2 2 5↵10|4
+
+# 装饰器与函数信息|19
+给现有函数加一层记录功能。调用者照常传参和接收结果，包装层负责额外工作。
+- 装饰器语法|@decorate 写在函数定义之前，大致等于定义函数后执行 f = decorate(f)。装饰器在定义阶段接收原函数，返回用来替代它的对象。
+- 转发并保留结果|包装函数用 *args、**kwargs 收到任意实参，再调用 fn(*args, **kwargs)。如果要保留原行为，要把原函数的结果返回给调用者。
+- functools.wraps|用 @wraps(fn) 装饰包装函数，可以保留原函数的名称、文档字符串等元数据，并提供 __wrapped__ 指向原函数，方便帮助系统和调试工具识别。
+! 装饰器本身要返回包装函数，包装函数也要返回计算结果。两层中任何一处漏写 return 都可能出现 None。
+> 去掉 @wraps(fn)，观察第一行的函数名发生什么变化。|包装逻辑照常运行，注意 __name__ 来自哪一层定义。
+= double↵调用 double↵8
++
+from functools import wraps
+
+def log(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        print("调用", fn.__name__)
+        return fn(*args, **kwargs)
+    return wrapped
+
+@log
+def double(x):
+    return x * 2
+
+print(double.__name__)
+print(double(4))
+~
+10-12,3-5,8|装饰定义|fn=原 double；外层返回=wrapped|装饰器保存了原函数，返回一个能够转发调用的包装函数。
+14,4|读取名字|__name__=double|wraps 让包装函数沿用原函数的名称。
+15,5-7|记录调用|args=(4,)；kwargs={}|传入的实参被收集起来，先打印调用信息。
+12,7,15|逐层返回|返回值=8|原函数计算后，包装层把 8 原样交给最外层 print。
+?
+m|给 f 添加单个 @deco 装饰器，最接近下面哪种操作？|f = deco(f)|f = deco(f())|deco = f|f(deco())|装饰器接收函数对象，返回的新对象被绑定给原函数名。|def deco(fn):↵    return lambda: fn() + 1↵@deco↵def f():↵    return 2↵print(f())|3
+o|def twice(fn):↵    def run(x):↵        return fn(fn(x))↵    return run↵@twice↵def inc(n):↵    return n + 1↵print(inc(5))|7|包装函数把原函数连续调用两次，所以在 5 的基础上增加两次。
+b|从 functools 导入哪个工具可让包装函数沿用原名字？|wraps|wraps 会把被包装函数的名字等元数据复制给包装函数。|from functools import ___↵def hello():↵    return 7↵@wraps(hello)↵def wrapper():↵    return hello()↵print(wrapper.__name__)|hello
+* 为结果设置下限|输入一行两个整数 a、b。模板中的 subtract 返回 a - b。补全装饰器包装层，使被装饰后的函数返回结果不低于 0。输出调整后的结果。|先用 fn(*args, **kwargs) 获取结果，再返回它与 0 中较大的值。|调用同时使用了位置参数和关键字参数，转发时都要保留。
+from functools import wraps
+
+def nonnegative(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        «result = fn(*args, **kwargs)
+        return max(0, result)»
+    return wrapper
+
+@nonnegative
+def subtract(a, b):
+    return a - b
+
+a, b = map(int, input().split())
+print(subtract(a, b=b))
+:9 2|7
+:3 8|0
+:0 0|0
+:-2 -5|3
+:-10 1|0
+
+# 自定义上下文管理器|20
+程序需要临时切换一个设置，离开代码块时恢复旧值。即便中途出错，也要保证恢复动作有机会执行。
+- with 的协议|进入 with 时调用上下文管理器的 __enter__，返回值绑定给 as 后的变量。成功进入后，离开时调用 __exit__，它可以看到异常信息并决定是否抑制异常。
+- contextmanager 装饰器|用 contextlib.contextmanager 把恰好 yield 一次的生成器函数转为上下文管理器。yield 前负责准备，交出的值供 as 使用，之后负责收尾。
+- 异常下的恢复|把 yield 放进 try，恢复逻辑放进 finally。块中发生的异常会在 yield 位置重新抛入生成器。未主动处理时，清理后继续向外传播。
+! 单纯把清理语句放在 yield 之后，遇到异常时可能执行不到。需要确保执行的动作应放进 finally。
+> 在 with 内抛出 ValueError，外层捕获后再打印 mode，检查原值是否恢复。|把整个 with 放进 try，except 可以打印一行提示，最后再查看字典。
+= 练习↵普通
++
+from contextlib import contextmanager
+
+@contextmanager
+def temporary(config):
+    old = config["mode"]
+    config["mode"] = "练习"
+    try:
+        yield config
+    finally:
+        config["mode"] = old
+
+settings = {"mode": "普通"}
+with temporary(settings) as active:
+    print(active["mode"])
+print(settings["mode"])
+~
+12-13,5-6|进入临时模式|old=普通；当前=练习|修改配置前先保留旧值，为恢复作准备。
+8,14|把控制权交给使用者|active['mode']=练习|yield 交出的字典绑定给 active，执行 with 代码块。
+9-10,15|离开并恢复|settings['mode']=普通|退出时继续运行生成器，finally 将原设置写回。
+?
+m|在 with resource() as f 中，f 通常绑定到什么？|__enter__ 的返回值|__exit__ 的返回值|永远是 resource 这个类|固定为 True|成功进入上下文后，as 接收进入方法返回的对象。|class C:↵    def __enter__(self):↵        return 42↵    def __exit__(self, *args):↵        return False↵with C() as f:↵    print(f)|42
+b|用 contextmanager 时，用哪个关键字把资源交给 with 代码块？|yield|装饰后的生成器需要恰好交出一次值，然后在退出时继续执行。|from contextlib import contextmanager↵@contextmanager↵def name():↵    ___ "松树"↵with name() as tree:↵    print(tree)|松树
+o|from contextlib import contextmanager↵@contextmanager↵def guard():↵    try:↵        yield↵    finally:↵        print("清理")↵try:↵    with guard():↵        raise ValueError↵except ValueError:↵    print("捕获")|清理↵捕获|异常先回到生成器的 yield 位置，finally 清理之后才传到外层 except。
+* 阶段项目 · 临时配置开关|输入一行三个单词，依次表示旧模式、新模式和操作 ok 或 fail。补全上下文管理器。进入时切换至新模式，结束后恢复旧模式。第一行打印内部模式，fail 时额外打印一行 ERROR，最后打印恢复后的模式。|在修改前保存旧值，try 中 yield，finally 中恢复，不要吞掉异常。|正常退出和引发异常两条路径都必须恢复原值。|3
+from contextlib import contextmanager
+
+@contextmanager
+def change(cfg, value):
+    «old = cfg["mode"]
+    cfg["mode"] = value
+    try:
+        yield
+    finally:
+        cfg["mode"] = old»
+
+before, after, action = input().split()
+cfg = {"mode": before}
+try:
+    with change(cfg, after):
+        print(cfg["mode"])
+        if action == "fail":
+            raise ValueError("failed")
+except ValueError:
+    print("ERROR")
+print(cfg["mode"])
+:day night ok|night↵day
+:slow fast fail|fast↵ERROR↵slow
+:a a fail|a↵ERROR↵a
+:1 2 ok|2↵1
+:普通 安静 fail|安静↵ERROR↵普通

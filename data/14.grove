@@ -1,0 +1,187 @@
+# 类型提示与接口约定|17
+当函数可能找不到目标时，返回 0 还是 None？给参数和返回值写清类型，再把边界行为写在文档字符串里。
+- 参数和返回类型|在形参名后加冒号和类型，在函数参数列表后用 -> 标注返回类型。类型提示方便读者和静态检查工具理解接口，Python 通常不会自动强制检查这些注解。
+- 容器类型和联合类型|list[int] 表示整数列表，dict[str, int] 表示字符串键到整数值的字典。int ∣ None 表示可能是整数，也可能没有结果，调用者应分别处理。
+- 文档与边界约定|函数体里的首个字符串字面量可以作为文档字符串，通过 __doc__ 读取。说明参数条件、返回意义和异常。用小样例核对正常值、空输入和边界值。
+! 有效的下标 0 在条件中为假。区分「没找到」和「第一个就找到」时，用 result is None 明确检查。
+> 将测试列表改为 [0, 2, 3]，看看无负数时调用者得到了什么。|观察返回类型中的另一种可能，试着给 None 提供一条中文说明。
+= 0
++
+def first_negative(xs: list[int]) -> int | None:
+    """返回首个负数的下标。没有负数时返回 None。"""
+    for i, x in enumerate(xs):
+        if x < 0:
+            return i
+    return None
+
+result = first_negative([-3, 2, -1])
+print("没有" if result is None else result)
+~
+1-2|阅读函数约定|输入=整数列表；可能结果=整数或 None|返回值描述的是位置，输入列表也允许为空。
+8,3-5|检查第一项|i=0；x=-3|第一个值就是负数，立刻返回下标零。
+9|明确判断空值|result=0；result is None=False|零是一个合法位置，保留原值输出。
+?
+m|给函数形参标注 x: int 后，Python 默认会怎样处理传入的字符串？|标注本身不强制检查或转换|一定转成整数|进入前一定抛出异常|自动返回 None|类型提示本身主要提供静态信息，真正的运行行为由函数代码决定。|def echo(x: int) -> int:↵    return x↵print(type(echo("7")).__name__)|str
+b|填一个运算符，表示返回值可为 str 也可为 None。|∣|类型之间的竖线表示联合类型，允许两种结果。|def find() -> str ___ None:↵    return None↵print(find())|None
+o|def area(w, h):↵    """计算面积"""↵    return w * h↵print(area.__doc__, area(3, 4))|计算面积 12|函数体开头的说明文字成为文档字符串，调用函数仍会返回乘积。
+* 找到首个达标位置|首行输入若干整数，可为空。第二行输入整数目标值。补全带标注的函数，返回第一个大于等于目标的下标（从 0 开始）。找不到返回 None，模板按约定输出 NONE 或下标。|遍历 enumerate(xs)，首次达标就返回下标，彻底遍历后再返回 None。|下标 0 和 None 不能用简单真假值判断混为一谈。|2
+def first_at_least(xs: list[int], goal: int) -> int | None:
+    «for i, x in enumerate(xs):
+        if x >= goal:
+            return i
+    return None»
+
+values = list(map(int, input().split()))
+result = first_at_least(values, int(input()))
+print("NONE" if result is None else result)
+:2 7 8↵6|1
+:1 2 3↵4|NONE
+:7 9↵7|0
+:↵1|NONE
+:-8 -4 1↵-4|1
+
+# 断言和单元测试|20
+有一个进场判断函数，规定年满 12 岁即可进入。怎样设计几个短测试，专门发现把 >= 误写成 > 的错误？
+- 断言与预期|assert 条件, 说明 在条件为假时抛出 AssertionError，适合检测内部假设和写简单测试。优化模式可能关闭断言，用户输入检查应写显式条件并抛出合适异常。
+- unittest 测试用例|继承 unittest.TestCase，编写以 test_ 开头的方法。self.assertEqual(实际值, 期望值) 核对结果，self.assertTrue 检查真值，assertRaises 可验证指定异常。
+- 组织并执行测试|用加载器从测试类建立套件，交给 TestResult 收集结果。testsRun 是运行数，failures 是断言失败，errors 是其他未预料的异常。为临界点两侧和临界点本身分别写测试。
+! 正确实现应由独立的规则或手算结果来验证。把待测函数自己算出的值再当成期望，无法发现同一种计算错误。
+> 把 >= 改成 >，观察成功标记和失败个数。|只有恰好 12 岁的输入能区分这两个条件，试着再补一个 13 岁测试。
+= 2 True 0
++
+import unittest
+
+def enter(age):
+    return age >= 12
+
+class GateTests(unittest.TestCase):
+    def test_before(self):
+        self.assertFalse(enter(11))
+    def test_boundary(self):
+        self.assertTrue(enter(12))
+
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(GateTests)
+result = unittest.TestResult()
+suite.run(result)
+print(result.testsRun, result.wasSuccessful(), len(result.failures))
+~
+3-4|阅读规则|门槛=12|恰好 12 岁也允许进入，比较应包含等号。
+6-10|准备两个用例|11=False；12=True|低于门槛和等于门槛分别有明确的预期结果。
+12-14|收集并运行|用例=2|加载器识别测试方法，套件执行并记录结果。
+15|查看结果|testsRun=2；failures=0|两个断言都通过，所以成功标记为 True。
+?
+b|填入检查内部假设的关键字，使条件不成立时引发 AssertionError。|assert|assert 表达的是开发者认为应该成立的条件，失败时会发出断言错误。|try:↵    ___ 2 + 3 == 6↵except AssertionError:↵    print("发现错误")|发现错误
+m|在 TestCase 中，哪个用法可以确认函数抛出了 ValueError？|with self.assertRaises(ValueError):|self.assertTrue(ValueError)|self.assertEqual(1, 1)|print(ValueError)|assertRaises 作为上下文管理器可以检查代码块中是否抛出了指定异常。|import unittest↵case = unittest.TestCase()↵with case.assertRaises(ValueError):↵    int("x")↵print("已验证")|已验证
+o|import unittest↵class T(unittest.TestCase):↵    def test_math(self):↵        self.assertEqual(2 + 2, 5)↵r = T("test_math").run()↵print(r.testsRun, len(r.failures), len(r.errors))|1 1 0|执行了一个测试，断言不成立计入 failures，没有其他异常。
+* 边界测试员|第一行输入年龄门槛 limit，第二行给出至少一个待测年龄。规则是年龄大于等于门槛即可。模板有一个错误实现。请用断言比较每个结果与规则，捕获 AssertionError 后保留所有触发失败的输入位置（从 1 开始），以空格分隔。若全部通过输出 PASS。|独立写出 age >= limit 作为预期，逐项比较。每次失败只收集当前编号，继续运行后续测试。|保留原有待测函数。相同年龄出现两次应记录两个位置。|2
+def candidate(age, limit):
+    return age > limit
+
+limit = int(input())
+ages = list(map(int, input().split()))
+failed = []
+«for i, age in enumerate(ages, 1):
+    try:
+        assert candidate(age, limit) == (age >= limit)
+    except AssertionError:
+        failed.append(str(i))»
+print(" ".join(failed) or "PASS")
+:12↵11 12 13|2
+:18↵17 19|PASS
+:0↵0 0 1|1 2
+:10↵10 11 9 10|1 4
+:20↵20|1
+
+# 协程和并发等待|20
+同时准备几份互不依赖的报告。把可以让出执行机会的等待写成 await，再收集各个任务的结果。
+- 定义协程|async def 定义协程函数。调用它先得到协程对象，需要 await 或调度执行才能获得最终结果。协程返回的值会交给等待它的调用方。
+- 事件循环与让出执行|事件循环负责安排多个任务。await asyncio.sleep(0) 可以主动让其他就绪任务执行。阻塞操作或长时间纯计算仍会占住事件循环，异步适合需要等待的工作。
+- gather 收集结果|await asyncio.gather(*任务) 会并发调度多个等待对象，并按传入顺序给出结果列表。普通 .py 脚本通常用 asyncio.run(main()) 启动一次，这里的运行器已有事件循环，可直接在顶层 await。
+! 在本软件已有的事件循环中不要再调用 asyncio.run。导出到独立的 .py 文件时，把顶层 await 放进 async def main()，在外面使用 asyncio.run(main())。
+> 调换 gather 里两个报告的顺序，看看结果列表的次序如何改变。|关注传入顺序，即使任务实际完成时间不同，返回列表仍然与传入顺序对应。
+= ['南站 6', '北站 8']
++
+import asyncio
+
+async def report(name, n):
+    await asyncio.sleep(0)
+    return f"{name} {n * 2}"
+
+async def main():
+    rows = await asyncio.gather(report("南站", 3), report("北站", 4))
+    print(rows)
+
+await main()
+~
+11,7-8|进入主协程|待处理=2|运行器已有事件循环，用 await 等待主协程。
+3-4|任务让出执行|等待点=sleep(0)|两个任务都能在暂停时让出执行机会。
+5,8|收集结果|第一项=南站 6；第二项=北站 8|每份报告各自返回字符串，gather 按调用顺序收集。
+9|显示列表|行数=2|主协程收到完整列表后才进行输出。
+?
+b|补上一个关键字，声明可等待的协程函数。|async|async def 定义协程函数，await 接收它的返回结果。|___ def value():↵    return 6↵print(await value())|6
+m|协程中哪个表达式可以主动交还执行机会给事件循环？|await asyncio.sleep(0)|time.sleep(1)|while True: pass|sum(range(10))|asyncio.sleep 会暂停当前任务，阻塞式等待则占着事件循环。|import asyncio↵async def pause():↵    await asyncio.sleep(0)↵    return "继续"↵print(await pause())|继续
+o|import asyncio↵async def give(n):↵    return n + 1↵print(await asyncio.gather(give(6), give(2)))|[7, 3]|结果列表按参数顺序排列，先放 6 加一的结果，再放 2 加一的结果。
+* 批量异步计算|输入一行 1 到 20 个整数。已有 async 函数负责计算每项平方。用 gather 并发收集结果，按输入顺序输出所有平方数，空格分隔。|通过推导式创建一批协程对象，再用星号展开交给 gather，记得 await。|重复数字也要得到独立的输出项，顺序和输入一致。
+import asyncio
+
+async def square(x):
+    await asyncio.sleep(0)
+    return x * x
+
+async def main():
+    xs = list(map(int, input().split()))
+    «results = await asyncio.gather(*(square(x) for x in xs))
+    print(*results)»
+
+await main()
+:3 -2 4|9 4 16
+:0|0
+:7 7 -7|49 49 49
+:1 2 3 4 5|1 4 9 16 25
+:10 2 0 -1|100 4 0 1
+
+# 设计命令行参数|20
+把问候程序做成小工具。允许指定名字、重复次数和大写开关，先在标准输入里模拟一条命令的参数部分。
+- 参数列表和引号|普通命令行脚本用 sys.argv 接收已拆分的参数，其中首项通常是脚本路径。这里用 shlex.split 拆一行模拟参数，按常见的 POSIX 引号规则保留含空格的名字，不会执行系统命令。
+- argparse 解析器|ArgumentParser 创建解析器，add_argument("name") 声明位置参数，add_argument("--times", type=int, default=1) 声明可选整数。parse_args(列表) 返回带属性的命名空间。
+- 布尔选项与限制|action="store_true" 让开关缺省为假，出现时为真，不再额外读一个值。choices 可以限制允许值。格式错误时 argparse 默认会显示说明并以 SystemExit 退出。
+! 本软件的标准输入只提供一行模拟参数，不要加 python 或脚本文件名。真正的命令行脚本可以直接 parse_args() 使用系统提供的参数。
+> 输入 "Red Fox" --times 2 --upper，检查名字中的空格和输出次数。|双引号让 shlex 把两个词当成一个参数，--upper 后不用再写 True。
+< Mina --times 2
+= Hi Mina↵Hi Mina
++
+import argparse, shlex
+
+parser = argparse.ArgumentParser(prog="hello")
+parser.add_argument("name")
+parser.add_argument("--times", type=int, default=1)
+parser.add_argument("--upper", action="store_true")
+args = parser.parse_args(shlex.split(input()))
+name = args.name.upper() if args.upper else args.name
+for _ in range(args.times):
+    print("Hi", name)
+~
+3-6|声明参数|位置参数=name；可选参数=times, upper|解析之前先定义每项接收什么形式的值。
+7|拆分并解析|name=Mina；times=2；upper=False|数字按 int 转换，开关没有出现，保留默认值。
+8-10|使用解析结果|输出次数=2|名字保留原有大小写，循环打印两行。
+?
+o|import shlex↵args = shlex.split('"pine wood" --count 3')↵print(len(args), args[0])|3 pine wood|引号中的空格保留下来，第一个参数是完整的两个单词。
+b|补一个内置类型名，让 --count 后的值作为整数参加计算。|int|type 参数接收转换函数，int 能把数字文本转成整数。|import argparse↵p = argparse.ArgumentParser()↵p.add_argument("--count", type=___)↵print(p.parse_args(["--count", "4"]).count + 1)|5
+m|希望写了 --quiet 才得到 True，且无需额外提供值，选择哪种 action？|store_true|store_false|append|count|store_true 在选项存在时设为真，省略时默认是假。|import argparse↵p = argparse.ArgumentParser()↵p.add_argument("--quiet", action="store_true")↵print(p.parse_args([]).quiet, p.parse_args(["--quiet"]).quiet)|False True
+* 阶段项目 · 文本标签工具|输入一行合法的模拟参数。必填参数 text 是一段英文文字，可用引号包住空格。可选参数 --repeat N 指定重复次数（1 到 8，默认 1），--upper 表示先转为大写。把处理后的文字用连字符连接成一行输出。|模板先按引号拆分。声明位置参数、可选整数和布尔开关，解析后使用 join 连接重复项。|开关可能出现在参数前面，含空格的标题不能被拆成两项。
+import argparse, shlex
+
+parts = shlex.split(input())
+parser = argparse.ArgumentParser(prog="label")
+«parser.add_argument("text")
+parser.add_argument("--repeat", type=int, default=1)
+parser.add_argument("--upper", action="store_true")
+args = parser.parse_args(parts)
+text = args.text.upper() if args.upper else args.text
+print("-".join([text] * args.repeat))»
+:camp --upper --repeat 3|CAMP-CAMP-CAMP
+:"red fox"|red fox
+:--upper leaf|LEAF
+:"Blue Lake" --repeat 2|Blue Lake-Blue Lake
+:--repeat 2 "red fox" --upper|RED FOX-RED FOX
+:Mo|Mo

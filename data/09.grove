@@ -1,0 +1,212 @@
+# 类、实例与方法|17
+把一只水壶的容量、当前水量和加水动作放到一起。用同一个类做出两只水壶，观察它们如何各自保存状态。
+- 类和初始化|class 定义一类对象的属性与行为。调用类通常会得到一个新实例，Python 自动调用 __init__ 来设置初始状态，它应返回 None。
+- 实例属性与类属性|self.water 存在当前实例里。直接写在类体中的属性通常由实例共享，适合不变的公共信息。每个对象各自拥有的可变容器适合放在 __init__ 中创建。
+- 方法与 self|在实例上调用 obj.add(2) 时，当前对象自动成为实例方法的第一个参数，约定取名 self。方法可以通过 self 读写同一对象的其他属性。
+! 忘记 self. 而写 water = 2，只会修改局部名字。方法结束后实例里的水量仍是原值。
+> 再给 b 加 3 单位的水，验证 a 的水量没有跟着变化。|用 b.add(3) 调用同一方法，观察本次调用中的 self。
+= 5 0
++
+class Bottle:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.water = 0
+
+    def add(self, amount):
+        self.water = min(self.capacity, self.water + amount)
+
+a = Bottle(5)
+b = Bottle(8)
+a.add(7)
+print(a.water, b.water)
+~
+1-4|定义水壶|初始水量=0|每次创建新对象都会在该实例上设置容量和水量。
+9-10|创建两只水壶|a.capacity=5；b.capacity=8|两个实例使用同一份方法定义，各自保存状态。
+11,6-7|给第一只加水|amount=7；a.water=5|容量只有 5，多出的水没有放进水壶。
+12|检查另一只|b.water=0|没有在 b 上调用加水，它仍保持初始值。
+?
+b|填入初始化实例时自动调用的特殊方法名。|__init__|对象创建后，__init__ 收到实例自身及构造时传入的其他参数。|class Point:↵    def ___(self, x):↵        self.x = x↵print(Point(4).x)|4
+m|每个实例都需要独立的 notes 列表，最合适的写法是哪种？|在 __init__ 中写 self.notes = []|在类体里只写 notes = []|定义一个模块级列表共用|在方法里只写 notes = []|实例初始化时单独创建列表，给第一份做的修改不会污染第二份。|class Book:↵    def __init__(self):↵        self.notes = []↵a, b = Book(), Book()↵a.notes.append("ok")↵print(b.notes)|[]
+o|class Box:↵    def value(self):↵        return self.n * 2↵a = Box()↵a.n = 6↵print(a.value())|12|a.value() 会把实例 a 作为 self 传给方法，因此可以读取 a.n。
+* 里程表|首行输入初始里程，第二行输入至少一个行驶距离，以空格分开，均为非负整数。补全初始化和行驶方法，最终输出里程表读数。|把初始值存为 self.km。每次行驶都在原有数值上加上新增距离。|不要把每段里程直接覆盖到 self.km。
+class Meter:
+    def __init__(self, start):
+        «self.km = start»
+
+    def drive(self, distance):
+        «self.km += distance»
+
+meter = Meter(int(input()))
+for x in input().split():
+    meter.drive(int(x))
+print(meter.km)
+:100↵6 8|114
+:0↵0|0
+:8↵0 0 1|9
+:0↵10 20 30|60
+:999↵1|1000
+
+# 用属性维护约束|18
+给充电灯设计一个 0 到 100 的电量属性。让创建实例和后续修改都通过同一个检查，避免两处规则不一致。
+- 下划线的约定|_value 表示实现细节，提醒使用方优先走公开接口。单下划线是约定，仍然可以访问。双下划线开头的类内名字会触发名字改写，主要用来避免子类冲突。
+- 读取属性|在实例方法前加 @property 后，用 obj.level 读取，Python 会执行对应的 getter。只定义读取逻辑时，外部普通赋值会引发 AttributeError。
+- 写入属性与验证|用 @level.setter 装饰同名方法来处理赋值。先检查参数，再写到底层属性里。初始化时也使用 self.level = x，就能复用同一套校验。
+! setter 内不要再写 self.level = value，否则会反复调用自己。将实际数据写入 self._level。
+> 把最后一次赋值改成 -1，查看异常发生在哪个函数，并试着用 try 捕获它。|setter 在写入前抛出错误，所以捕获后原值仍然存在。
+= 60
++
+class Lamp:
+    def __init__(self, level):
+        self.level = level
+
+    @property
+    def level(self):
+        return self._level
+
+    @level.setter
+    def level(self, value):
+        if not 0 <= value <= 100:
+            raise ValueError("电量越界")
+        self._level = value
+
+lamp = Lamp(40)
+lamp.level = 60
+print(lamp.level)
+~
+15,2-3|首次赋值|level=40|构造过程中给公开属性赋值，也会进入同一个 setter。
+9-13|校验后写入|_level=40|只有落在范围内的数值才能写入底层属性。
+16,11,13|修改电量|value=60；_level=60|属性写入再次经过同一检查，没有绕过约束。
+17,5-7|读取结果|返回=60|访问 lamp.level 会执行 getter，不需要括号。
+?
+m|变量名 _price 的单下划线通常表达什么？|内部实现细节|任何人都无法读取|一定是类属性|值必须是负数|单下划线表达使用约定，Python 并不会因此阻止访问。|class Item:↵    def __init__(self):↵        self._price = 3↵print(Item()._price)|3
+b|填入内置装饰器名字，让 size 可以像普通属性那样读取。|property|property 让一个读取方法通过属性访问语法执行。|class Square:↵    @___↵    def size(self):↵        return 4 * 4↵print(Square().size)|16
+o|class Limit:↵    @property↵    def n(self):↵        return self._n↵    @n.setter↵    def n(self, x):↵        self._n = max(x, 0)↵obj = Limit()↵obj.n = -5↵print(obj.n)|0|给 n 赋值触发 setter，负数被限制为 0，再由 getter 读取。
+* 恒温器旋钮|输入一行整数目标温度。补全 setter，低于 16 时设为 16，高于 30 时设为 30，其他值保留。输出最终温度。|只在 setter 内给 self._target 赋值，用 min 和 max 限制范围。|避免在 setter 里再次给公开的 target 属性赋值。
+class Thermostat:
+    @property
+    def target(self):
+        return self._target
+
+    @target.setter
+    def target(self, value):
+        «self._target = min(30, max(16, value))»
+
+device = Thermostat()
+device.target = int(input())
+print(device.target)
+:10|16
+:24|24
+:31|30
+:16|16
+:30|30
+:-20|16
+
+# 继承、组合与多态|18
+同一个通知器，既可以把消息输出成普通文字，也可以加上紧急标记。替换一个对象就能切换行为。
+- 继承与覆盖|class Child(Parent) 表示子类继承父类。子类可以提供同名方法改变行为。super() 会沿方法解析顺序寻找下一个实现，便于复用已有逻辑。
+- 用组合分工|对象通过属性保存另一个对象，调用它的方法完成一部分任务，这叫组合。可以在初始化时传入合作者，以后就容易独立替换。
+- 鸭子类型|不同类型的对象支持同样的调用方式，就可以在同一段逻辑中使用。调用方关心需要的方法及行为，无需逐一检查具体类型。
+! 只为复用两行代码而建立很深的继承树容易让维护变难。能独立替换的行为适合先考虑组合。
+> 把 Urgent() 换为 Plain()，比较同一条消息的输出。|Board 依赖 format 方法，替换对象后不用修改 show 的代码。
+= ! 消息 返程
++
+class Plain:
+    def format(self, text):
+        return "消息 " + text
+
+class Urgent(Plain):
+    def format(self, text):
+        return "! " + super().format(text)
+
+class Board:
+    def __init__(self, style):
+        self.style = style
+    def show(self, text):
+        print(self.style.format(text))
+
+board = Board(Urgent())
+board.show("返程")
+~
+1-3,5-7|定义两种格式|父类=Plain；子类=Urgent|普通格式加前缀，紧急格式在原有基础上再加标记。
+15,10-11|组合对象|style=Urgent 实例|公告板把传入的样式对象保存起来。
+16,12-13|请求格式化|text=返程|公告板交给样式对象处理消息。
+7,3|沿用原有逻辑|普通结果=消息 返程；最终=! 消息 返程|父类的方法先返回文字，子类再拼上紧急标志。
+?
+b|补一个内置函数名，复用父类已经实现的方法。|super|super() 让当前实现沿着方法解析顺序向后查找。|class A:↵    def x(self):↵        return 3↵class B(A):↵    def x(self):↵        return ___().x() + 1↵print(B().x())|4
+m|让不同报告分别使用不同的导出器，哪种设计直接体现组合？|把导出器对象存到报告的实例属性中|所有报告共享一个全局字符串|让报告继承 str|只写一串固定的 print|组合用属性引用另一个协作对象，报告可以委托它做导出。|class Report:↵    def __init__(self, exporter):↵        self.exporter = exporter↵r = Report(str)↵print(r.exporter(42))|42
+o|class Bird:↵    def speak(self):↵        return "啾"↵class Cat:↵    def speak(self):↵        return "喵"↵for pet in [Bird(), Cat()]:↵    print(pet.speak())|啾↵喵|两种对象都提供 speak 方法，同一个循环可以逐个调用。
+* 快递计费策略|第一行输入 normal 或 fast，第二行输入正整数重量。普通件费用为 5 加每千克 2，快件在普通件基础上再加 8。补全快件方法，输出总费用。|在 Fast 中调用 super().price(kg) 得到普通费用，再加固定费用。|普通件必须沿用已有规则，快件也只加一次 8。
+class Normal:
+    def price(self, kg):
+        return 5 + 2 * kg
+
+class Fast(Normal):
+    def price(self, kg):
+        «return super().price(kg) + 8»
+
+service = Fast() if input() == "fast" else Normal()
+print(service.price(int(input())))
+:fast↵3|19
+:normal↵3|11
+:normal↵1|7
+:fast↵1|15
+:fast↵50|113
+
+# 数据类与独立默认值|19
+为每条徒步路线保留名字、长度和标签。使用数据类，让字段直接说明记录里有什么。
+- dataclass 的生成方法|从 dataclasses 导入 dataclass，用 @dataclass 装饰类。用类型标注列出字段，默认生成初始化、可读的 repr 和按字段比较相等的方法。类型标注不会自动转换输入。
+- 默认工厂|普通默认值写在没有默认值的字段之后。列表、字典等可变默认值用 field(default_factory=list) 等工厂，创建每个实例时都会调用一次。
+- 冻结与重建|@dataclass(frozen=True) 会阻止常规的字段重新赋值。用 dataclasses.replace(record, 字段=新值) 可建立修改后的新实例，内部可变对象仍可能被共享。
+! default_factory 后面要传创建对象的函数，例如 list。list() 是调用的结果，不能充当这个工厂。
+> 给 b 增加一个「陡峭」标签，比较两个对象保存的列表。|分别执行 a.tags.append(...) 和 b.tags.append(...)，最后打印两者。
+= 溪边 ['平缓']↵山顶 []
++
+from dataclasses import dataclass, field
+
+@dataclass
+class Route:
+    name: str
+    km: int
+    tags: list[str] = field(default_factory=list)
+
+a = Route("溪边", 3)
+b = Route("山顶", 6)
+a.tags.append("平缓")
+print(a.name, a.tags)
+print(b.name, b.tags)
+~
+1,3-7|定义字段|字段数=3；工厂=list|类型标注描述字段，数据类为我们生成初始化方法。
+9-10|创建两条路线|a.tags=[]；b.tags=[]|各自调用一次 list 工厂，得到独立列表。
+11-13|只修改第一条|a.tags=['平缓']；b.tags=[]|第二个实例的标签没有受到影响。
+?
+m|默认 @dataclass 会根据标注字段生成哪种行为？|初始化并按字段比较相等|自动拒绝所有类型不符的输入|禁止修改全部字段|自动持久化到磁盘|默认生成的 __eq__ 对同一类的实例按字段进行比较。|from dataclasses import dataclass↵@dataclass↵class Pair:↵    n: int↵print(Pair(4) == Pair(4))|True
+b|为每个对象单独创建一个空字典，填入内置工厂名称。|dict|default_factory 需要接收一个可无参调用的工厂。|from dataclasses import dataclass, field↵@dataclass↵class Box:↵    data: dict = field(default_factory=___)↵print(Box().data)|{}
+o|from dataclasses import dataclass, replace↵@dataclass(frozen=True)↵class P:↵    x: int↵a = P(2)↵b = replace(a, x=9)↵print(a.x, b.x)|2 9|replace 创建新记录，原来的冻结实例仍保留旧值。
+* 阶段项目 · 补给清单|首行输入物品种数 n（1 到 30）。随后每行是名称、单价、数量，以空格分隔，名称无空格，单价和数量为非负整数。补全数据类的 subtotal 方法。按输入顺序输出每种物品的名称和小计，再输出「总计 」和合计数字。|把计算小计的行为放在记录本身。外层调用每一项的 subtotal 方法，累加得到合计。|遇到数量为零的行也要显示。不同记录可能重名，不要合并。|2
+from dataclasses import dataclass
+
+@dataclass
+class Item:
+    name: str
+    price: int
+    count: int
+
+    def subtotal(self):
+        «return self.price * self.count»
+
+items = []
+for _ in range(int(input())):
+    name, price, count = input().split()
+    items.append(Item(name, int(price), int(count)))
+
+«total = 0
+for item in items:
+    value = item.subtotal()
+    print(item.name, value)
+    total += value
+print("总计", total)»
+:2↵水 3 4↵茶 5 2|水 12↵茶 10↵总计 22
+:1↵Rope 12 0|Rope 0↵总计 0
+:2↵A 5 1↵A 5 2|A 5↵A 10↵总计 15
+:3↵饼 0 10↵奶 4 2↵梨 2 1|饼 0↵奶 8↵梨 2↵总计 10
+:1↵leaf 9 9|leaf 81↵总计 81

@@ -1,0 +1,155 @@
+# 函数和返回值|15
+同一种计费规则要算很多次。把输入、计算、返回放进一个有名字的函数，就能在不同地方重复使用。
+- 定义与调用|def 后写函数名和形参，缩进部分是函数体。定义时先创建函数，调用时才执行函数体。调用者传给函数的具体数据叫实参。
+- return 的职责|return 把结果交回调用处并结束本次调用。print 只负责显示。函数运行到结尾没有显式返回值时，调用结果为 None。
+- 局部作用域|形参和在函数内赋值的普通变量通常只在本次调用里有效。读取名字时从局部向外查找，局部同名变量会遮住外层名字。
+! 如果在同一函数中对某个名字赋值，Python 通常会把它视为局部变量。在首次赋值之前读取它可能引发 UnboundLocalError。
+> 为第三个包裹计算 8 千克的费用，输出三笔费用总和。|保留函数体，新增一次 fee(8) 调用，把返回值加入总和。
+= 18
++
+def fee(kg):
+    base = 5
+    return base + kg * 2
+
+first = fee(3)
+second = fee(1)
+print(first + second)
+~
+1|登记函数|函数名=fee；形参=kg|此时只创建函数，不会直接计算费用。
+5,2-3|处理第一件|kg=3；base=5；first=11|跳到函数体执行，return 把整数交回第五行。
+6,2-3|处理第二件|kg=1；second=7|又是一次新调用，有自己的局部变量。
+7|合并结果|合计=18|外部拿到两个数字，可以继续计算。
+?
+m|执行 def 语句定义普通函数后，什么时候会执行其中的 print 语句？|调用并执行到那一行时|只要定义完就会执行|解释器退出时|给函数另起名字时|定义时保存函数，调用时才会进入函数体。|def hello():↵    print("Hi")↵print("ready")↵hello()|ready↵Hi
+b|补一个关键字，让调用者拿到乘积并能继续计算。|return|return 把表达式的值返回给调用者。|def twice(x):↵    ___ x * 2↵print(twice(6) + 1)|13
+o|n = 7↵def show():↵    n = 2↵    print(n)↵print(show(), n)|2↵None 7|函数里先打印局部变量，结束后隐式返回 None，外层 n 没有被改变。
+* 把数值限制在区间内|补全 clamp(x, lo, hi)。一行输入三个整数 x、lo、hi，保证 lo <= hi。小于 lo 返回 lo，大于 hi 返回 hi，其余返回 x。外层负责输出。|可以分支提前返回，也能先用 max 提高下界，再用 min 限制上界。|不要在函数内打印。区间的两个端点可能相同。
+def clamp(x, lo, hi):
+    «return min(hi, max(lo, x))»
+
+x, lo, hi = [int(v) for v in input().split()]
+print(clamp(x, lo, hi))
+:8 0 6|6
+:3 1 9|3
+:-8 -3 5|-3
+:2 2 2|2
+:-4 -10 -8|-8
+:9 2 9|9
+
+# 默认值与参数约束|16
+一条公告通常只需要名字，有时还要修改前缀和结束符。设计参数，让调用者知道哪些位置必须明确写名字。
+- 位置与关键字参数|调用时可以按位置传参，或用 参数名=值 指定。形参写了默认值就可以省略。普通位置实参应放在普通关键字实参之前，同一个形参不能重复传入。
+- 斜杠与星号|定义时 / 前面的形参只按位置传，单独的 * 后面只按关键字传。中间的普通参数两种方式都可以，给布尔选项写明名字往往更清楚。
+- 默认值只求一次|默认值在执行 def 时创建。用列表作默认值并在函数里修改，会让多次调用共享同一份列表。常用 None 作标记，在函数体里新建列表。
+! 传入空列表也可能是有意的。要判断有没有提供列表，用 items is None，避免把空列表误当成没有传入。
+> 新增一次调用，让前缀为「提醒」，结尾为问号。|第一个参数按位置传，结尾必须写 end="？"。
+= 通知 小松！↵集合 小林。
++
+def announce(name, /, prefix="通知", *, end="！"):
+    return f"{prefix} {name}{end}"
+
+print(announce("小松"))
+print(announce("小林", "集合", end="。"))
+~
+1|声明规则|仅位置=name；仅关键字=end|斜杠与星号划出了两种传参限制。
+4,2|采用默认值|prefix=通知；end=！|只传入名字，另外两项直接采用默认内容。
+5,2|覆盖选项|prefix=集合；end=。|第二个参数按位置传入，最后一项用名字指定。
+?
+o|def cost(n, price=3):↵    return n * price↵print(cost(2), cost(price=4, n=3))|6 12|第一次使用默认单价，第二次通过参数名传值，顺序可以不同。
+m|对于 def tag(text, /, *, upper=False)，哪次调用有效？|tag("hi", upper=True)|tag(text="hi")|tag("hi", True)|tag(upper=True)|text 只能按位置传，upper 只能按关键字传。|def tag(text, /, *, upper=False):↵    return text.upper() if upper else text↵print(tag("hi", upper=True))|HI
+b|填一个单例值作为标记，使省略参数时每次都创建新列表。|None|用 None 标记缺省，进入函数后每次独立创建列表。|def add(x, bag=___):↵    if bag is None:↵        bag = []↵    bag.append(x)↵    return bag↵print(add(1), add(2))|[1] [2]
+* 可选前缀的编号|按模板定义 label。首行输入非负整数编号，次行输入前缀，输入 - 表示沿用默认值 P。输出前缀、一个连字符和至少三位的编号，不足三位左补零。|在函数体内用 f 字符串组合。外层在省略前缀时只传编号，传前缀时明确写参数名。|当输入 - 时，默认值来自函数签名，避免手动在其他地方重复写 P。
+def label(n, /, *, prefix="P"):
+    «return f"{prefix}-{n:03d}"»
+
+n = int(input())
+p = input()
+print(label(n) if p == "-" else label(n, prefix=p))
+:2↵-|P-002
+:15↵A|A-015
+:1008↵zip|zip-1008
+:0↵-|P-000
+:999↵青|青-999
+
+# 收集与展开参数|16
+让函数接收数量不定的记录，同时允许调用者附带标题和单位。观察星号在定义和调用两个位置的不同方向。
+- 收集位置参数|函数定义中的 *args 把剩余位置实参收进元组，没有多余实参时得到空元组。args 只是常用名字，也可以取更具体的名字。
+- 收集关键字参数|定义中的 **kwargs 把没有被其他形参接收的关键字实参收进字典，键是参数名。可以用 get 读取可选设置。
+- 调用时展开|调用时写 *序列，逐项作为位置实参。写 **映射，把字符串键对应的值作为关键字实参。展开后仍要满足函数的参数要求。
+! 收集和展开的方向相反。显式写了 unit，又从 **配置 传入同名键会触发 TypeError。
+> 在配置字典里增加 title，标题改成「路程」。|添加 "title": "路程"，不需要修改函数。
+= 总计 12 km
++
+def report(*values, **options):
+    title = options.get("title", "总计")
+    unit = options.get("unit", "")
+    return f"{title} {sum(values)} {unit}".strip()
+
+data = [2, 4, 6]
+config = {"unit": "km"}
+print(report(*data, **config))
+~
+6-7|准备实参|data=[2, 4, 6]；unit=km|一个列表携带数据，另一个字典提供显示选项。
+8,1|展开后收集|values=(2, 4, 6)；options={'unit': 'km'}|调用侧展开，定义侧把两种实参分别收起来。
+2-4|读取选项|title=总计；合计=12|没有传标题，使用备用标题，单位取自字典。
+?
+m|定义 def f(*values) 后调用 f(2, 5)，values 是哪种类型？|tuple|list|dict|int|单星号形参把多余的位置实参打包成元组。|def f(*values):↵    print(type(values).__name__)↵f(2, 5)|tuple
+o|def keys(**options):↵    print(*sorted(options))↵keys(z=2, a=7)|a z|双星号形参接收字典，排序字典默认处理键。
+b|补上两个符号，把配置按关键字展开。|**|双星号将映射的键值作为关键字参数传给函数。|def greet(*, who):↵    print("Hi", who)↵cfg = {"who": "Mo"}↵greet(___cfg)|Hi Mo
+* 带起始值的求和|首行输入整数起始值 base，第二行输入零个或多个整数，以空白分隔。补全函数，返回 base 加上全部整数后的结果。|用 *values 收集任意多个数，再读取关键字参数 base。sum 对空元组返回 0。|第二行可以为空，负数也要计入。
+def accumulate(*values, base=0):
+    «return base + sum(values)»
+
+base = int(input())
+nums = [int(x) for x in input().split()]
+print(accumulate(*nums, base=base))
+:7↵2 3 4|16
+:-1↵2 -7|-6
+:12↵↵|12
+:0↵-3 3|0
+:1↵8|9
+
+# 让闭包保存状态|18
+把余额放进一个只能通过函数操作的小钱包。创建第二个钱包时，两个余额应该彼此独立。
+- 函数也是对象|函数可以赋给变量、传入其他函数，也可以作为返回值。写函数名取得函数对象，加上括号才会调用它。
+- 闭包捕获外层名字|在函数内部定义另一个函数。若内部函数引用了外层局部变量，即使外层调用结束，内部函数也能继续访问这些绑定，这种组合称为闭包。
+- 用 nonlocal 更新|需要重新绑定外层函数的变量时，在内层函数中先声明 nonlocal。global 指向模块作用域。只是读取外层值时不必声明。
+! 返回 spend 会交出一个能继续调用的函数。返回 spend(2) 会当场执行这次扣款，只交出执行结果。
+> 再创建一个初始金额为 100 的钱包，两个钱包交替花费。|分别保存两个 wallet(...) 的返回值。比较各自第二次调用前后的余额。
+= 17 12
++
+def wallet(balance):
+    def spend(cost):
+        nonlocal balance
+        balance -= cost
+        return balance
+    return spend
+
+pay = wallet(20)
+print(pay(3), pay(5))
+~
+8,1,6|创建钱包|balance=20；pay=spend 函数|外层执行一次，把内部函数和它能访问的余额一起留下。
+9,2-5|第一次扣款|cost=3；balance=17|nonlocal 指向这次创建钱包时的外层余额。
+9,2-5|第二次扣款|cost=5；balance=12|同一个函数沿用刚才的 17，并再次更新它。
+?
+m|希望把函数 f 本身交给变量 other，应该怎么写？|other = f|other = f()|other = "f"|f = other()|不加调用括号可以让两个名字指向同一个函数。|def f():↵    return 8↵other = f↵print(other())|8
+o|def make(x):↵    return lambda n: n + x↵a = make(2)↵b = make(5)↵print(a(3), b(3))|5 8|两次 make 各自保存不同的 x，所以对相同参数返回不同结果。
+b|补全声明，允许内层函数给外层变量 n 重新赋值。|nonlocal|nonlocal 把 n 指向包围它的函数作用域中的已有变量。|def outer():↵    n = 1↵    def bump():↵        ___ n↵        n += 1↵        return n↵    return bump↵f = outer()↵print(f(), f())|2 3
+* 阶段项目 · 预算钱包|第一行输入初始余额（非负整数），第二行输入一串支出（非负整数，至少一笔）。每笔足够支付时扣款并输出剩余余额。余额不足时输出 DENIED，余额保持不变。每笔一行。补全钱包内的支付函数。|用 nonlocal 指向初始余额。先判断钱是否足够，不够时直接返回字符串，其余情况扣款并返回新余额。|余额恰好够用应扣到 0，拒绝之后仍能支付较小金额。|2
+def wallet(balance):
+    def pay(cost):
+        «nonlocal balance
+        if cost > balance:
+            return "DENIED"
+        balance -= cost
+        return balance»
+    return pay
+
+pay = wallet(int(input()))
+for x in input().split():
+    print(pay(int(x)))
+:10↵3 8 7|7↵DENIED↵0
+:0↵0 1|0↵DENIED
+:9↵9 1 0|0↵DENIED↵0
+:4↵5 6 1|DENIED↵DENIED↵3
+:100↵30 20 10 10|70↵50↵40↵30

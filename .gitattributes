@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.grove text eol=lf
+*.png binary
+*.ico binary
+*.zip binary

@@ -1,0 +1,171 @@
+# 异常、恢复与清理|16
+当输入不是数字，或者分母恰好为零时，程序可以解释发生了什么，再把收尾工作做完。
+- 定位与抛出异常|回溯末尾给出异常类型和说明，向上找自己代码的行号。可以用 raise ValueError("原因") 主动拒绝无法处理的值。
+- 按类型捕获|把可能失败的少量代码放到 try 块。发生异常时跳过块中剩下的语句，依次寻找匹配的 except。用 except ValueError as e 可以取得异常对象。
+- else 与 finally|try 块正常执行到底时进入 else。离开结构时通常都会执行 finally，适合清理资源。没有匹配的异常会在清理后继续向外传播。
+! 避免用空的 except 配合 pass 把错误藏起来。只捕获知道如何处理的异常，其余保留原始回溯。
+> 依次输入 6、0、abc，比较哪些路径会显示最后一行。|正常分支经过 else，另外两种分别由不同的 except 处理。
+< 0
+= 不能为零↵检查完毕
++
+try:
+    n = int(input())
+    value = 18 // n
+except ValueError:
+    print("请输入整数")
+except ZeroDivisionError:
+    print("不能为零")
+else:
+    print(value)
+finally:
+    print("检查完毕")
+~
+1-3|尝试计算|n=0；异常=ZeroDivisionError|字符串可以转成整数，但除法没能得到结果。
+4,6-7|寻找匹配|命中=ZeroDivisionError|先跳过不匹配的 ValueError，再执行第二个处理分支。
+10-11|完成收尾|输出行数=2|异常已经处理，跳过 else，仍然会执行 finally。
+?
+b|补充关键字，主动抛出一个带说明的值错误。|raise|raise 负责发出异常，外面的 except 可以捕获它。|try:↵    ___ ValueError("超出范围")↵except ValueError as e:↵    print(e)|超出范围
+m|int("1.2") 转换失败时，哪个具体异常类型能接住它？|ValueError|ZeroDivisionError|KeyError|IndexError|输入是字符串，但内容不符合整数的文本形式。|try:↵    int("1.2")↵except ValueError:↵    print("无效整数")|无效整数
+o|try:↵    int("7")↵except ValueError:↵    print("错误")↵else:↵    print("通过")↵finally:↵    print("结束")|通过↵结束|try 正常完成就进入 else，最后执行 finally 的收尾代码。
+* 逐项清理读数|输入一行空白分隔的记录，以 int(token) 能否成功作为有效标准。输出有效整数总和以及无效项数量，中间一个空格。可输入空行。|每次循环只尝试转换一个值。捕获 ValueError 并计数，继续处理下一个。|遇到一项错误不应该放弃余下数据，负数和带正号的整数都有效。
+total = invalid = 0
+for token in input().split():
+    «try:
+        total += int(token)
+    except ValueError:
+        invalid += 1»
+print(total, invalid)
+:4 bad -1 8|11 1
+:1.5 xx|0 2
+:↵|0 0
+:+3 -7 09|5 0
+:x 0 y 8 z|8 3
+
+# 用 with 读写文本|16
+写一份值班日志，追加一条记录，然后把它重新读出来。在编辑器的输出下方展开文件，就能看到它的实际内容。
+- 文本模式与编码|open(文件名, 模式, encoding="utf-8") 打开文本文件。r 读现有文件，w 新建或清空再写，a 在末尾追加。练习区的文件只保留在本次运行里。
+- 上下文与关闭|with open(...) as f 在正常退出或发生异常时都会尝试关闭文件。读写动作要放在缩进块里，离开后 f 通常已经关闭。
+- 换行和逐行读取|write 不会自动换行，可手动写入 \n。read() 读取剩余全部内容。for line in f 逐行读，通常保留行末换行符，用 rstrip("\n") 可以只去掉它。
+! 每次按运行都会得到新的临时目录。要练习读取已有文件，可打开「练习文件」并启用，写入自己的内容，再按同一文件名读取。
+> 把第二次打开的 a 改成 w，预测日志还剩几行。|观察先写入的「出发」是否保留，再展开 log.txt 核实。
+= 出发↵抵达
++
+with open("log.txt", "w", encoding="utf-8") as f:
+    f.write("出发\n")
+with open("log.txt", "a", encoding="utf-8") as f:
+    f.write("抵达\n")
+with open("log.txt", encoding="utf-8") as f:
+    for line in f:
+        print(line.rstrip("\n"))
+~
+1-2|建立日志|模式=w；行数=1|第一块结束时关闭文件，后面的代码可以重新打开它。
+3-4|追加记录|模式=a；行数=2|末尾新增一行，原来的内容还在。
+5-7|按行读取|模式=r；读取次数=2|每行只去掉已有换行，print 再负责换行。
+?
+m|希望保留原有内容，并把新记录写在末尾，应选择哪种模式？|a|w|r|x|追加模式在文件末尾写入，文件不存在时也可以创建。|with open("a.txt", "a", encoding="utf-8") as f:↵    f.write("ok")↵print(f.mode)|a
+o|with open("note.txt", "w", encoding="utf-8") as f:↵    print(f.closed)↵print(f.closed)|False↵True|进入 with 时文件已经打开，离开代码块后会关闭文件。
+b|只删除行末的换行符，保留开头和末尾的普通空格，补全方法名。|rstrip|指定换行字符后，rstrip 只会从右边移除换行。|line = " abc \n"↵print(repr(line.___("\n")))|' abc '
+* 日志有效行数|模板把输入写到 log.txt。首行是日志行数 n（0 到 30），然后是 n 行文字。重新打开日志，输出去掉两端空白后仍有内容的行数。|用 with 以 UTF-8 读取，逐行判断 line.strip() 是否为真。|只有空格的行也算空行。文件可能完全为空。
+with open("log.txt", "w", encoding="utf-8") as f:
+    for _ in range(int(input())):
+        f.write(input() + "\n")
+
+count = 0
+«with open("log.txt", encoding="utf-8") as f:
+    for line in f:
+        if line.strip():
+            count += 1»
+print(count)
+:3↵出发↵↵到达|2
+:0|0
+:2↵␠␠↵␠x␠|1
+:1↵↵|0
+:3↵A B↵0↵1|3
+
+# 模块、路径与入口|17
+一段整理笔记的程序可以既能单独运行，又能被其他程序导入。用 pathlib 把文件名和路径操作集中起来。
+- 组织和导入模块|一个 .py 文件就可以是一个模块。import math 保留模块名前缀，from pathlib import Path 直接引入 Path。import ... as ... 可以使用别名。
+- Path 路径对象|Path("notes") / "a.txt" 组合路径。name 是文件名，stem 是去掉最后一个后缀的名字，suffix 包含最后一个点。read_text 和 write_text 适合读写小型文本。
+- 主入口判断|直接运行一个脚本时，它的 __name__ 通常等于 "__main__"。把启动代码放在这一判断下，其他程序导入模块时就不会自动启动交互流程。
+! write_text 会覆盖同名文件。练习区中的路径指向独立的临时文件系统，无法读到你桌面或下载文件夹里的内容。
+> 改用名为 walk.day.md 的文件，先猜测 stem 和 suffix，再执行。|程序按最后一个点分离后缀，前面的点会保留。
+= walk .txt↵上山
++
+from pathlib import Path
+
+def main():
+    file = Path("walk.txt")
+    file.write_text("上山", encoding="utf-8")
+    print(file.stem, file.suffix)
+    print(file.read_text(encoding="utf-8"))
+
+if __name__ == "__main__":
+    main()
+~
+1,3|准备模块和函数|路径类=Path|导入路径类，随后定义自己的启动函数。
+9-10|判断执行方式|__name__=__main__|软件把当前编辑器作为直接运行的脚本，此时进入 main。
+4-5|写入文本|file=walk.txt|write_text 创建文件，写入指定文本并关闭。
+6-7|读取属性和数据|stem=walk；suffix=.txt|路径对象保留名字信息，也能读取刚才写出的内容。
+?
+b|补全关键字，把 math 模块命名为 m。|as|as 为当前模块提供了一个简短的本地名字。|import math ___ m↵print(m.isqrt(17))|4
+o|from pathlib import Path↵p = Path("records") / "a.tar.gz"↵print(p.name, p.stem, p.suffix)|a.tar.gz a.tar .gz|name 保留整个文件名，stem 只去掉最后的 .gz 后缀。
+m|直接运行 main.py 时，用哪个字符串判断当前模块是主入口？|"__main__"|"main.py"|"__name__"|"main"|直接运行时使用特殊模块名 __main__，方便区分被导入的情况。|print(__name__ == "__main__")|True
+* 生成笔记文件名|输入一行使用 / 分隔的路径，保证最后是常规文件名，可能含多个后缀，也可能无后缀。只输出把最后一个后缀换成 .md 后的文件名，忽略目录。|用 Path 解析，with_suffix(".md") 返回新路径，最后取 name。|多重后缀只换最后一个，无后缀时追加 .md。
+from pathlib import Path
+
+p = Path(input())
+«print(p.with_suffix(".md").name)»
+:notes/forest.txt|forest.md
+:docs/day.2.log|day.2.md
+:report|report.md
+:a/b/清单.csv|清单.md
+:t.md|t.md
+
+# 用 JSON 存放结构化数据|18
+把学习进度写成 JSON，关闭文件后再读回来。练习文件可以在结果区展开，检查括号、引号和中文是如何保存的。
+- JSON 与 Python 类型|JSON 对象用字符串键，常对应 Python 字典，数组对应列表，true、false、null 对应 True、False、None。标准 JSON 字符串使用双引号。
+- 字符串和文件接口|json.dumps 把对象变成字符串，json.loads 做反向转换。json.dump 和 json.load 直接配合打开的文件。写中文时可传 ensure_ascii=False 保留中文字符。
+- 校验数据结构|无效 JSON 可能引发 json.JSONDecodeError。成功解析后也要确认类型和必要字段，例如用 isinstance(data, dict) 和 data.get(...) 检查结构。
+! JSON 中的 true 会变成 Python 的 True。bool 是 int 的子类，如果字段必须严格为整数，可以检查 type(value) is int。
+> 给进度增加一个 tags 字段，内容为两个标签组成的列表。|在 data 字典中添加新键，再展开 progress.json 查看数组。
+= 小松 3
++
+import json
+
+data = {"name": "小松", "done": 3}
+with open("progress.json", "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+with open("progress.json", encoding="utf-8") as f:
+    saved = json.load(f)
+print(saved["name"], saved["done"])
+~
+1,3|构造字典|name=小松；done=3|数据在内存里分别是字符串与整数。
+4-5|序列化|文件=progress.json；缩进=2|以可读形式保存中文和数字，写完后关闭。
+6-8|恢复结构|类型=dict；done=3|load 将文件内容还原成字典，再按键读取。
+?
+o|import json↵print(json.loads('[true, null, 4]'))|[True, None, 4]|JSON 数组还原成列表，其中的布尔值和空值采用 Python 的写法。
+b|补全把已有 JSON 字符串还原为 Python 对象的方法名。|loads|末尾的 s 提示这里处理的是字符串，不需要先打开文件。|import json↵text = '{"n": 5}'↵print(json.___(text)["n"] + 1)|6
+m|已解析出一个对象 value，要求严格为整数且不接受布尔值。哪个判断合适？|type(value) is int|bool(value)|isinstance(value, int)|value is not None|True 也属于 int 的子类实例。直接比较类型对象才能在这里排除它。|value = True↵print(type(value) is int, isinstance(value, int))|False True
+* 阶段项目 · 进度导入器|读取一行 JSON 文本。有效格式是对象，含 done 键，值必须是 0 到 60 的整数，排除布尔值。有效时输出「已完成 N」，其余情况（包括语法错误）统一输出 INVALID。|把解析放进 try。确认是字典后再取字段，用 type(n) is int 检查类型，最后看范围。|试试空对象、数组、true、浮点数和破损文本。|2
+import json
+
+text = input()
+«try:
+    data = json.loads(text)
+except json.JSONDecodeError:
+    data = None
+n = data.get("done") if isinstance(data, dict) else None
+if type(n) is int and 0 <= n <= 60:
+    print("已完成", n)
+else:
+    print("INVALID")»
+:{"done":6}|已完成 6
+:{"done":true}|INVALID
+:{"done":60,"a":0}|已完成 60
+:{"done":0}|已完成 0
+:{"done":61}|INVALID
+:{"done":-1}|INVALID
+:{}|INVALID
+:[1,2]|INVALID
+:{"done":3.0}|INVALID
+:{"done":|INVALID
